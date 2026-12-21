@@ -1,0 +1,19 @@
+{
+  "name": "WeeO RIDE — Fair Rides & Local-AI Women's Safety",
+  "short_name": "WeeO RIDE",
+  "description": "Uber x Ola Style Zero-Surge Ride-Hailing with Local Edge-AI Women's Safety",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "/weeo-icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

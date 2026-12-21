@@ -1,0 +1,35 @@
+# Python & Virtual Environments
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Node & Frontend Build
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+
+# Secrets, Keys, Local Env & TLS Certificates (NEVER COMMIT)
+.env
+backend/.env
+frontend/.env
+backend/.weeo_aes.key
+backend/certs/
+*.pem
+*.key
+
+# Runtime Databases, Tile Caches & Large Model Weights (auto-generated on startup)
+backend/weeo_ride.db
+backend/weeo_ride.db-*
+backend/patna_offline_tiles.sqlite
+backend/ai_models/
+*.sqlite-journal
+*.log
+
+# OS & Editor Artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
