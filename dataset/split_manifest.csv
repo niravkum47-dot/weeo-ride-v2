@@ -1,0 +1,14 @@
+split,modality,path,sample_count
+train,csv_tabular,train/csv/safepulse_telemetry_train.csv,400
+val,csv_tabular,val/csv/safepulse_telemetry_val.csv,50
+test,csv_tabular,test/csv/safepulse_telemetry_test.csv,50
+train,llm_jsonl,train/llm/weeo_qwen_train.jsonl,138
+train,csv_llm_mirror,train/csv/qwen_llm_train.csv,138
+val,llm_jsonl,val/llm/weeo_qwen_val.jsonl,16
+val,csv_llm_mirror,val/csv/qwen_llm_val.csv,16
+test,llm_jsonl,test/llm/weeo_qwen_test.jsonl,14
+test,csv_llm_mirror,test/csv/qwen_llm_test.csv,14
+train,images_labeled,train/images/,11
+val,images_labeled,val/images/,1
+test,images_labeled,test/images/,5
+reference,csv_public_stats,reference/bihar_patna_and_road_safety_stats.csv,14

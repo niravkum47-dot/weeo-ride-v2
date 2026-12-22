@@ -1,0 +1,90 @@
+{
+  "seed": 42,
+  "new_verified_public_rows_added": 14,
+  "layout": {
+    "train": "dataset/train/{csv, images, llm}/",
+    "val": "dataset/val/{csv, images, llm}/",
+    "test": "dataset/test/{csv, images, llm}/",
+    "reference": "dataset/reference/ (verified NCRB, Bihar/Patna, MoRTH, World Bank, Ola, Oxford)"
+  },
+  "manifest": [
+    {
+      "split": "train",
+      "modality": "csv_tabular",
+      "path": "train/csv/safepulse_telemetry_train.csv",
+      "sample_count": 400
+    },
+    {
+      "split": "val",
+      "modality": "csv_tabular",
+      "path": "val/csv/safepulse_telemetry_val.csv",
+      "sample_count": 50
+    },
+    {
+      "split": "test",
+      "modality": "csv_tabular",
+      "path": "test/csv/safepulse_telemetry_test.csv",
+      "sample_count": 50
+    },
+    {
+      "split": "train",
+      "modality": "llm_jsonl",
+      "path": "train/llm/weeo_qwen_train.jsonl",
+      "sample_count": 138
+    },
+    {
+      "split": "train",
+      "modality": "csv_llm_mirror",
+      "path": "train/csv/qwen_llm_train.csv",
+      "sample_count": 138
+    },
+    {
+      "split": "val",
+      "modality": "llm_jsonl",
+      "path": "val/llm/weeo_qwen_val.jsonl",
+      "sample_count": 16
+    },
+    {
+      "split": "val",
+      "modality": "csv_llm_mirror",
+      "path": "val/csv/qwen_llm_val.csv",
+      "sample_count": 16
+    },
+    {
+      "split": "test",
+      "modality": "llm_jsonl",
+      "path": "test/llm/weeo_qwen_test.jsonl",
+      "sample_count": 14
+    },
+    {
+      "split": "test",
+      "modality": "csv_llm_mirror",
+      "path": "test/csv/qwen_llm_test.csv",
+      "sample_count": 14
+    },
+    {
+      "split": "train",
+      "modality": "images_labeled",
+      "path": "train/images/",
+      "sample_count": 11
+    },
+    {
+      "split": "val",
+      "modality": "images_labeled",
+      "path": "val/images/",
+      "sample_count": 1
+    },
+    {
+      "split": "test",
+      "modality": "images_labeled",
+      "path": "test/images/",
+      "sample_count": 5
+    },
+    {
+      "split": "reference",
+      "modality": "csv_public_stats",
+      "path": "reference/bihar_patna_and_road_safety_stats.csv",
+      "sample_count": 14
+    }
+  ]
+}

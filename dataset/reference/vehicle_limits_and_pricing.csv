@@ -1,0 +1,7 @@
+vehicle_type,max_passengers_excl_driver,incar_camera_supported,camera_policy,base_fare_inr,per_km_inr,per_min_inr,night_bonus_inr,surge_multiplier,driver_payout_pct,platform_fee_pct
+Auto,3,yes,optional_mandatory_if_women_shield,35,11.0,1.5,20,1.0,95,5
+Bike,1,no,disabled_2_wheeler_gps_and_phone_face_only,20,6.0,1.0,20,1.0,95,5
+Mini,4,yes,optional_mandatory_if_women_shield,50,13.0,1.8,20,1.0,95,5
+Sedan,4,yes,optional_mandatory_if_women_shield,65,16.0,2.0,20,1.0,95,5
+SUV,6,yes,optional_mandatory_if_women_shield,90,20.0,2.5,20,1.0,95,5
+Women-Only,4,yes,mandatory_ram_only_plus_2min_anti_poaching,55,13.0,1.8,20,1.0,95,5

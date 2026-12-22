@@ -1,0 +1,77 @@
+{
+  "platform": "WeeO RIDE V2",
+  "purpose": "Domain-grounded reference knowledge for training and evaluating weeo-qwen3:4b",
+  "vehicle_limits_excluding_driver": {
+    "Auto": { "max_passengers": 3, "incar_camera_supported": true, "base_fare_inr": 35, "per_km_inr": 11, "per_min_inr": 1.5 },
+    "Bike": { "max_passengers": 1, "incar_camera_supported": false, "note": "No cabin camera (impractical on 2-wheeler); uses GPS SafePulse + phone face verification + Stealth SOS", "base_fare_inr": 20, "per_km_inr": 6, "per_min_inr": 1.0 },
+    "Mini": { "max_passengers": 4, "incar_camera_supported": true, "base_fare_inr": 50, "per_km_inr": 13, "per_min_inr": 1.8 },
+    "Sedan": { "max_passengers": 4, "incar_camera_supported": true, "base_fare_inr": 65, "per_km_inr": 16, "per_min_inr": 2.0 },
+    "SUV": { "max_passengers": 6, "incar_camera_supported": true, "base_fare_inr": 90, "per_km_inr": 20, "per_min_inr": 2.5 },
+    "Women-Only": { "max_passengers": 4, "incar_camera_supported": true, "mandatory_incar_camera": true, "base_fare_inr": 55, "per_km_inr": 13, "per_min_inr": 1.8 }
+  },
+  "pricing_policy": {
+    "surge_cap": 1.0,
+    "surge_label": "₹0 Surge Guarantee",
+    "platform_fee_pct": 5,
+    "driver_payout_pct": 95,
+    "night_window": "23:00 - 05:00",
+    "night_driver_bonus_inr": 20
+  },
+  "safety_rules": {
+    "three_lock_pre_trip": [
+      "Lock 1: Passenger scans and verifies driver face from their own phone (/api/rides/{id}/rider-verify-driver)",
+      "Lock 2: Driver scans boarding passenger(s) against booked AES-256 SFace embeddings (/api/rides/{id}/verify-passengers)",
+      "Lock 3: 4-digit Ride PIN handshake (/api/rides/{id}/verify-pin)"
+    ],
+    "wrong_face_grace_period_sec": 10,
+    "anti_poaching_check_interval_sec": 120,
+    "anti_poaching_watch_duration_min": 20,
+    "post_ride_alert_distance_m": 100,
+    "route_deviation_threshold_m": 150,
+    "sos_snapshot_retention_days": 7,
+    "normal_camera_mode": "RAM-only volatile processing; zero continuous video recording"
+  },
+  "verified_india_research_stats": {
+    "ncrb_total_crimes_against_women_2023": 448211,
+    "ncrb_approx_cases_per_hour": 51,
+    "ncrb_kidnapping_abduction_2022": 85310,
+    "ncrb_assault_sec_354_2022": 83344,
+    "world_bank_transit_harassment_pct_range": "80-90%",
+    "transit_police_reporting_rate_pct_range": "1-6%",
+    "ola_mobility_public_transit_very_safe_pct": 9,
+    "oxford_economics_cabs_for_safety_pct": 75,
+    "india_taxi_market_2032_usd_billion": "31-36",
+    "female_commercial_drivers_india_pct": "<1%"
+  },
+  "patna_landmarks": [
+    "Patna Junction",
+    "Boring Road Crossing",
+    "Gandhi Maidan",
+    "Kankarbagh",
+    "Bailey Road",
+    "AIIMS Patna",
+    "Danapur Station",
+    "Jay Prakash Narayan Airport",
+    "Rajendra Nagar Terminal",
+    "Fraser Road",
+    "Dakbunglow Crossing",
+    "Patliputra Colony"
+  ],
+  "emergency_contacts_india": {
+    "national_emergency": "112",
+    "women_helpline": "1091",
+    "police": "100",
+    "ambulance": "108"
+  },
+  "backend_tools": [
+    "trigger_stealth_sos",
+    "trigger_priority_sos",
+    "check_ride_telemetry",
+    "explain_fair_fare",
+    "verify_driver_documents",
+    "run_anti_poaching_check",
+    "run_post_ride_100m_check",
+    "draft_support_reply",
+    "escalate_to_admin"
+  ]
+}

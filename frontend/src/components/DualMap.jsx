@@ -450,6 +450,8 @@ function LeafletHybridRenderer({
   gpsAccuracyMeters = null,
   liveRiderLocation = null,
   liveRiderLabel = 'YOU • LIVE',
+  liveDriverLocation = null,
+  liveDriverLabel = 'DRIVER • LIVE',
   followLiveRider = false,
   onTileAutoOffline,
   className,
@@ -470,6 +472,8 @@ function LeafletHybridRenderer({
     liveRiderMarker: null,
     liveRiderHalo: null,
     liveRiderTrail: null,
+    liveDriverMarker: null,
+    liveDriverHalo: null,
   });
   const liveTrailPtsRef = useRef([]);
 
@@ -953,6 +957,59 @@ function LeafletHybridRenderer({
     liveRiderLocation?.accuracy,
     liveRiderLabel,
     followLiveRider,
+  ]);
+
+  // Real-Time Driver's Own Live GPS Marker (Black & Lime pulsing pin, independent from Passenger!)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map || !liveDriverLocation?.lat || !liveDriverLocation?.lng) return;
+
+    const { lat, lng, accuracy } = liveDriverLocation;
+    const badgeText = liveDriverLabel || 'DRIVER • LIVE';
+    const drvIcon = L.divIcon({
+      className: 'weeo-live-driver-pin',
+      html: `
+        <div style="position:relative;display:flex;align-items:center;justify-content:center;width:44px;height:44px;">
+          <span class="gps-pulse-ring" style="position:absolute;width:42px;height:42px;border-radius:9999px;background:rgba(198,224,0,0.48);"></span>
+          <span style="position:relative;width:20px;height:20px;border-radius:9999px;background:#000000;border:3.5px solid #C6E000;box-shadow:0 3px 12px rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;color:#C6E000;font-size:10px;font-weight:900;">D</span>
+          <span style="position:absolute;top:-20px;left:50%;transform:translateX(-50%);background:#C6E000;color:#000000;font-size:9.5px;font-weight:900;padding:2px 7px;border-radius:999px;white-space:nowrap;border:1.5px solid #000000;box-shadow:0 2px 8px rgba(0,0,0,0.35);">${badgeText}</span>
+        </div>
+      `,
+      iconSize: [44, 44],
+      iconAnchor: [22, 22],
+    });
+
+    if (!layersRef.current.liveDriverMarker) {
+      layersRef.current.liveDriverMarker = L.marker([lat, lng], {
+        icon: drvIcon,
+        zIndexOffset: 1020,
+        interactive: false,
+      }).addTo(map);
+    } else {
+      layersRef.current.liveDriverMarker.setLatLng([lat, lng]);
+      layersRef.current.liveDriverMarker.setIcon(drvIcon);
+    }
+
+    const haloRadius = Math.max(18, Math.min(accuracy || 30, 150));
+    if (!layersRef.current.liveDriverHalo) {
+      layersRef.current.liveDriverHalo = L.circle([lat, lng], {
+        radius: haloRadius,
+        color: '#000000',
+        weight: 1.5,
+        opacity: 0.45,
+        fillColor: '#C6E000',
+        fillOpacity: 0.16,
+        interactive: false,
+      }).addTo(map);
+    } else {
+      layersRef.current.liveDriverHalo.setLatLng([lat, lng]);
+      layersRef.current.liveDriverHalo.setRadius(haloRadius);
+    }
+  }, [
+    liveDriverLocation?.lat,
+    liveDriverLocation?.lng,
+    liveDriverLocation?.accuracy,
+    liveDriverLabel,
   ]);
 
   return <div ref={containerRef} className={`w-full h-full ${className}`} />;

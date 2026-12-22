@@ -1,0 +1,24 @@
+{
+  "seed": 42,
+  "data_origin": "Curated domain-synthetic instruction dataset grounded in WeeO RIDE V2 schemas, Patna landmarks, and verified NCRB/World Bank/Oxford Economics statistics (not fabricated historical trip logs).",
+  "total_unique_examples": 168,
+  "duplicates_removed": 15,
+  "splits": {
+    "train": 138,
+    "val": 16,
+    "test": 14
+  },
+  "tasks": {
+    "sos_triage": 60,
+    "safepulse_scoring": 45,
+    "fair_fare": 27,
+    "safety_support_qa": 26,
+    "tool_selection": 10
+  },
+  "files": [
+    "processed/weeo_qwen_train.jsonl",
+    "processed/weeo_qwen_val.jsonl",
+    "processed/weeo_qwen_test.jsonl",
+    "processed/weeo_qwen_all.jsonl"
+  ]
+}

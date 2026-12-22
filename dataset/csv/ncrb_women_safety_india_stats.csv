@@ -1,0 +1,22 @@
+category,metric,value,unit,source,data_origin
+India Crime,Total Crimes Against Women (2022),445256,cases/year,NCRB Crime in India 2022,verified_public_report
+India Crime,Total Crimes Against Women (2023),448211,cases/year,NCRB Crime in India 2023,verified_public_report
+India Crime,Average Hourly Crimes Against Women,51,cases/hour,NCRB 2022-2023,verified_public_report
+India Crime,Kidnapping & Abduction of Women (2022),85310,cases/year,NCRB 2022 (~233/day),verified_public_report
+India Crime,Assault on Women - Sec 354 IPC (2022),83344,cases/year,NCRB 2022 (~228/day),verified_public_report
+India Crime,Rape - Sec 376 IPC (2022),31516,cases/year,NCRB 2022,verified_public_report
+Transit Safety,Women Commuters Facing Transit Harassment (Low),80,percent,World Bank / Urban Transit Studies,verified_public_report
+Transit Safety,Women Commuters Facing Transit Harassment (High),90,percent,World Bank / Urban Transit Studies,verified_public_report
+Transit Safety,Transit Harassment Reported to Police (Low),1,percent,Indian Transit Safety Studies,verified_public_report
+Transit Safety,Transit Harassment Reported to Police (High),6,percent,Indian Transit Safety Studies,verified_public_report
+Transit Safety,Women Calling Public Transit 'Very Safe',9,percent,Ola Mobility Institute,verified_public_report
+Transit Safety,Women Viewing Public Transit Unsafe,57,percent,Observer Research Foundation (ORF),verified_public_report
+Transit Safety,Women Feeling Unsafe in Last-Mile Transit,82,percent,ORF / Urban Safety Surveys (77-88%),verified_public_report
+Transit Safety,Women Still Anxious in Regular Cab Apps,38,percent,Sheshakti Suraksha Survey,verified_public_report
+Market Demand,Working Women Choosing Cabs Primarily for Safety,75,percent,Oxford Economics / Business Standard,verified_public_report
+Market Demand,Female Commercial Drivers in India,1,percent (<1%),PolicyCircle / Economic Survey,verified_public_report
+Market Demand,Female Labour Force Participation Rate (FLFPR),41.7,percent,India Economic Survey,verified_public_report
+Market Growth,India Taxi Market Size (2025 est. midpoint),12.2,USD billion,Mordor Intelligence (10.7-13.7B),verified_public_report
+Market Growth,India Taxi Market Forecast (2031-32 est. midpoint),33.5,USD billion,Mordor Intelligence (31-36B),verified_public_report
+Market Growth,EV Ride-Hailing Forecast (2030),3.18,USD billion,MarqStats (31.04% CAGR),verified_public_report
+Economic Impact,Additional Women Entering Urban Workforce via Safe Rides,500000,women+,Oxford Economics / Uber Study,verified_public_report

@@ -163,6 +163,7 @@ export function WeeOProvider({ children }) {
   const [safetyCheckin, setSafetyCheckin] = useState(null);
   const [stealthDispatchedQuietly, setStealthDispatchedQuietly] = useState(false);
   const [antiPoachingWatch, setAntiPoachingWatch] = useState(null);
+  const [postRideWatch, setPostRideWatch] = useState(null);
 
   const womenOnlyRef = useRef(womenOnly);
   womenOnlyRef.current = womenOnly;
@@ -386,10 +387,16 @@ export function WeeOProvider({ children }) {
         progress_pct: tel.progress_pct,
       }));
     });
-    socket.on('ride:completed', () => {
+    socket.on('ride:completed', (payload) => {
       setActiveRide(null);
       setSafetyCheckin(null);
+      if (payload?.post_ride_watch) {
+        setPostRideWatch(payload.post_ride_watch);
+      }
       refreshBootstrap();
+    });
+    socket.on('incar:post_ride_watch', (payload) => {
+      setPostRideWatch(payload?.watch || null);
     });
     socket.on('ride:cancelled', (payload) => {
       setActiveRide(null);
@@ -980,6 +987,8 @@ export function WeeOProvider({ children }) {
     setSafetyCheckin,
     antiPoachingWatch,
     setAntiPoachingWatch,
+    postRideWatch,
+    setPostRideWatch,
     stealthDispatchedQuietly,
     triggerStealthSOS,
     triggerDirectSOS,

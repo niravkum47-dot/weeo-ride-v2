@@ -1,0 +1,15 @@
+category,metric,value,unit,source,data_origin
+Bihar Women Safety,Total Crimes Against Women in Bihar (2023),22952,cases/year,NCRB / State Police 2023,verified_public_report
+Patna Women Safety,Total Crimes Against Women in Patna District (2023),2236,cases/year,NCRB District Data 2023 (#1 in Bihar),verified_public_report
+Patna Women Safety,Patna Crime Rate Against Women (2023),121.2,per lakh women,NCRB / Dataful 2023,verified_public_report
+Bihar Comparison,Muzaffarpur Crimes Against Women (2023),1210,cases/year,NCRB District Data 2023 (#2 in Bihar),verified_public_report
+India Road Safety,Total Road Accidents (2022),461312,accidents/year,MoRTH Road Accidents in India 2022,verified_public_report
+India Road Safety,Total Road Fatalities (2022),168491,deaths/year,MoRTH Road Accidents in India 2022,verified_public_report
+India Road Safety,Total Road Accidents (2023),480583,accidents/year,MoRTH Road Accidents in India 2023 (+4.2%),verified_public_report
+India Road Safety,Total Road Fatalities (2023),172890,deaths/year,MoRTH Road Accidents in India 2023 (+2.6%),verified_public_report
+2-Wheeler Risk,Two-Wheeler Share of Total Road Fatalities (2022),44.5,percent,"MoRTH 2022 (~74,978 deaths)",verified_public_report
+2-Wheeler Risk,Two-Wheeler Share of Total Road Fatalities (2023),44.8,percent,"MoRTH 2023 (~77,455+ deaths)",verified_public_report
+Auto-Rickshaw Risk,Three-Wheeler/Auto Share of Fatalities (2022),3.9,percent,"MoRTH 2022 (~6,570 deaths)",verified_public_report
+Auto-Rickshaw Risk,Three-Wheeler/Auto Share of Fatalities (2023),4.1,percent,"MoRTH 2023 (~7,160 deaths)",verified_public_report
+Driver Behavior,Fatalities Linked to Over-Speeding,70,percent (68-71%),MoRTH 2022-2023,verified_public_report
+Demographics,Share of Victims Aged 18-45 Years,66.5,percent,MoRTH 2022-2023,verified_public_report

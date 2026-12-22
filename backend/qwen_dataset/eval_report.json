@@ -1,0 +1,49 @@
+{
+  "model": "weeo-qwen3:4b",
+  "evaluated": 6,
+  "avg_latency_ms": 3259.3,
+  "results": [
+    {
+      "idx": 1,
+      "task": "sos_triage",
+      "latency_ms": 3857.8,
+      "valid_json": true,
+      "preview": "{\n  \"alert_type\": \"WRONG_DRIVER_MID_RIDE\",\n  \"severity\": \"critical\",\n  \"notify_admin\": true,\n  \"notify_authorities_112\": true,\n  \"keep_rider"
+    },
+    {
+      "idx": 2,
+      "task": "sos_triage",
+      "latency_ms": 2945.4,
+      "valid_json": true,
+      "preview": "{\n  \"alert_type\": \"HEAD_TURN_TRANSIENT\",\n  \"severity\": \"low\",\n  \"notify_admin\": false,\n  \"notify_authorities_112\": false,\n  \"keep_rider_scre"
+    },
+    {
+      "idx": 3,
+      "task": "sos_triage",
+      "latency_ms": 3218.3,
+      "valid_json": true,
+      "preview": "{\n  \"alert_type\": \"STEALTH_PANIC_SOS\",\n  \"severity\": \"critical\",\n  \"notify_admin\": true,\n  \"notify_authorities_112\": true,\n  \"keep_rider_scr"
+    },
+    {
+      "idx": 4,
+      "task": "sos_triage",
+      "latency_ms": 3395.5,
+      "valid_json": true,
+      "preview": "{\n  \"alert_type\": \"CODE_PHRASE_DISTRESS\",\n  \"severity\": \"critical\",\n  \"notify_admin\": true,\n  \"notify_authorities_112\": true,\n  \"keep_rider_"
+    },
+    {
+      "idx": 5,
+      "task": "sos_triage",
+      "latency_ms": 3050.5,
+      "valid_json": true,
+      "preview": "{\n  \"alert_type\": \"GPS_LOSS_TUNNEL\",\n  \"severity\": \"medium\",\n  \"notify_admin\": true,\n  \"notify_authorities_112\": false,\n  \"keep_rider_screen"
+    },
+    {
+      "idx": 6,
+      "task": "sos_triage",
+      "latency_ms": 3088.2,
+      "valid_json": true,
+      "preview": "{\n  \"alert_type\": \"OCCUPANCY_MISMATCH_TOO_MANY\",\n  \"severity\": \"high\",\n  \"notify_admin\": true,\n  \"notify_authorities_112\": false,\n  \"keep_ri"
+    }
+  ]
+}

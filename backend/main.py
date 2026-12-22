@@ -81,6 +81,11 @@ sio = socketio.AsyncServer(
 _failed_face_attempts: Dict[str, int] = {}
 _latest_incar_frames: Dict[str, List[str]] = {}
 _anti_poaching_watches: Dict[str, Dict[str, Any]] = {}
+_wrong_face_timers: Dict[str, Dict[str, Any]] = {}
+_post_ride_watches: Dict[str, Dict[str, Any]] = {}
+
+WRONG_FACE_GRACE_SEC = 10.0
+POST_RIDE_ALERT_DIST_M = 100.0
 
 
 def supports_incar_camera(vehicle_type: Optional[str]) -> bool:
@@ -1096,8 +1101,9 @@ async def api_book_ride_core(
         autopilot_mode=get_autopilot_mode(),
     )
 
-    # Clear any old anti-poaching watch on this driver once a new authorized ride is booked
+    # Clear any old anti-poaching or post-ride watches on this driver once a new authorized ride is booked
     _anti_poaching_watches.pop(chosen["id"], None)
+    _post_ride_watches.pop(chosen["id"], None)
 
     # Compute cab-coming-to-pickup route from driver's current location to passenger pickup
     drv_lat = float(chosen.get("lat") or req.pickup_lat)
@@ -1374,9 +1380,41 @@ async def api_complete_ride(ride_id: str):
         )
 
     _latest_incar_frames.pop(ride_id, None)
-    append_audit_log("system", "RIDE_COMPLETED", ride_id, f"Settled ₹{ride['fare_inr']} via {ride.get('payment_method', 'UPI')}; cleared RAM camera buffer.")
-    await broadcast_event("ride:completed", {"ride_id": ride_id})
-    return {"ok": True, "ride_id": ride_id}
+    post_ride_watch = None
+    if supports_incar_camera(ride.get("vehicle_type")):
+        drv_id = ride["driver_id"]
+        plate_num = "Unknown"
+        with db_cursor() as cur:
+            cur.execute("SELECT plate_number FROM drivers WHERE id = ?;", (drv_id,))
+            prow = cur.fetchone()
+            if prow:
+                plate_num = prow["plate_number"]
+        post_ride_watch = {
+            "ride_id": ride_id,
+            "driver_id": drv_id,
+            "rider_name": ride.get("rider_name", "Passenger"),
+            "plate_number": plate_num,
+            "drop_lat": float(ride.get("current_lat") or ride.get("drop_lat") or 25.6093),
+            "drop_lng": float(ride.get("current_lng") or ride.get("drop_lng") or 85.1376),
+            "distance_moved_m": 0.0,
+            "threshold_m": POST_RIDE_ALERT_DIST_M,
+            "last_person_count": 1,
+            "alerted": False,
+            "active": True,
+            "started_at": now_str,
+        }
+        _post_ride_watches[drv_id] = post_ride_watch
+        await broadcast_event("incar:post_ride_watch", {"watch": post_ride_watch})
+        ev = sim_manager.push_timeline(
+            "safety",
+            f"Post-Ride >100m Cabin Watch ({ride_id})",
+            f"Monitoring {plate_num} after trip end — alerts if passenger stays inside & car moves >100m.",
+        )
+        await broadcast_event("sim:timeline_event", ev)
+
+    append_audit_log("system", "RIDE_COMPLETED", ride_id, f"Settled ₹{ride['fare_inr']} via {ride.get('payment_method', 'UPI')}; post-ride >100m watch armed.")
+    await broadcast_event("ride:completed", {"ride_id": ride_id, "post_ride_watch": post_ride_watch})
+    return {"ok": True, "ride_id": ride_id, "post_ride_watch": post_ride_watch}
 
 
 @fastapi_app.post("/api/rides/{ride_id}/cancel")
@@ -1774,6 +1812,86 @@ async def api_incar_camera_heartbeat(req: InCarHeartbeatRequest):
         post_cancel_watch,
     )
 
+    # Track passenger count for post-ride >100m watch if a ride just completed
+    post_watch = _post_ride_watches.get(req.driver_id)
+    if post_watch and post_watch.get("active"):
+        post_watch["last_person_count"] = int(check.get("faces_detected") or 0)
+        if (
+            not post_watch.get("alerted")
+            and float(post_watch.get("distance_moved_m") or 0.0) > POST_RIDE_ALERT_DIST_M
+            and int(check.get("faces_detected") or 0) >= 2
+        ):
+            post_watch["alerted"] = True
+            await _create_and_broadcast_sos(
+                SOSAlertRequest(
+                    ride_id=post_watch["ride_id"],
+                    rider_name=post_watch["rider_name"],
+                    alert_type="POST_RIDE_PASSENGER_STILL_IN_CAR",
+                    trigger_source=(
+                        f"Post-Ride Alert: Passenger still in {post_watch['plate_number']} "
+                        f"({check.get('faces_detected')} people) & car moved {round(post_watch['distance_moved_m'])}m (>100m)!"
+                    ),
+                    stealth=False,
+                    lat=float(post_watch["drop_lat"]),
+                    lng=float(post_watch["drop_lng"]),
+                    incar_frames_b64=[req.frame_b64],
+                )
+            )
+            await broadcast_event("incar:post_ride_watch", {"watch": post_watch})
+
+    # --- 10-SECOND GRACE PERIOD FOR WRONG / UNRECOGNIZED FACE ---
+    timer_key = f"{req.driver_id}:{req.ride_id or 'idle'}"
+    now_ts = datetime.now().timestamp()
+    has_face_mismatch = bool(check.get("wrong_driver") or int(check.get("unrecognized_faces") or 0) > 0)
+
+    if has_face_mismatch:
+        t_entry = _wrong_face_timers.get(timer_key)
+        if not t_entry:
+            t_entry = {"started_at": now_ts, "alerted": False}
+            _wrong_face_timers[timer_key] = t_entry
+        elapsed = now_ts - t_entry["started_at"]
+        remaining = max(0, int(math.ceil(WRONG_FACE_GRACE_SEC - elapsed)))
+
+        if elapsed < WRONG_FACE_GRACE_SEC:
+            # Hold alert for 10s so normal head turns do not cause false alarms
+            updated_boxes = []
+            for b in check.get("boxes", []):
+                bc = dict(b)
+                if bc.get("color") == "#E11D48" or "WRONG" in str(bc.get("label", "")) or "Unverified" in str(bc.get("label", "")):
+                    bc["color"] = "#F59E0B"
+                    bc["label"] = f"Verifying face… {remaining}s"
+                updated_boxes.append(bc)
+            check["boxes"] = updated_boxes
+            check["pending_verification"] = True
+            check["pending_seconds_remaining"] = remaining
+            check["wrong_driver_confirmed"] = False
+            check["wrong_driver"] = False
+            check["unrecognized_faces"] = 0
+            check["note"] = f"Head moved? Re-checking face for {remaining}s (green if confirmed)..."
+        elif not t_entry.get("alerted"):
+            # Full 10 seconds elapsed with persistent wrong/unrecognized face -> confirmed alert!
+            t_entry["alerted"] = True
+            check["pending_verification"] = False
+            check["pending_seconds_remaining"] = 0
+            check["wrong_driver_confirmed"] = True
+            if check.get("wrong_driver"):
+                check["note"] = f"CONFIRMED (10s): Wrong driver face detected! Alerting Admin."
+            else:
+                check["note"] = f"CONFIRMED (10s): Unrecognized passenger face detected! Alerting Admin."
+        else:
+            # Already alerted during this mismatch streak
+            check["pending_verification"] = False
+            check["pending_seconds_remaining"] = 0
+            check["wrong_driver_confirmed"] = True
+            check["wrong_driver"] = False
+            check["unrecognized_faces"] = 0
+    else:
+        was_checking = _wrong_face_timers.pop(timer_key, None) is not None
+        check["pending_verification"] = False
+        check["pending_seconds_remaining"] = 0
+        if was_checking and check.get("face_visible"):
+            check["note"] = f"Face confirmed ✓ (GREEN) • {check.get('faces_detected', 0)}/{check.get('expected_occupants', 2)} verified"
+
     if check.get("poaching_detected"):
         watch_ride_id = (watch or {}).get("ride_id") or req.ride_id
         occ_res = api_monitor_occupancy(
@@ -1814,7 +1932,7 @@ async def api_incar_camera_heartbeat(req: InCarHeartbeatRequest):
                 "safety_score": 32,
                 "deviation_meters": ride.get("deviation_meters", 0),
                 "stopped_seconds": 0,
-                "reasoning": f"In-Car Safety Camera Alert: {check['note']} Are you safe?",
+                "reasoning": f"In-Car Safety Camera Alert (10s confirmed): {check['note']} Are you safe?",
                 "countdown_seconds": 10,
             },
         )
@@ -1823,7 +1941,7 @@ async def api_incar_camera_heartbeat(req: InCarHeartbeatRequest):
                 ride_id=ride["id"],
                 rider_name=ride["rider_name"],
                 alert_type="WRONG_DRIVER_MID_RIDE",
-                trigger_source=f"In-Car Safety Camera Mid-Ride Identity Mismatch ({check.get('confidence_pct', 0)}%)",
+                trigger_source=f"In-Car Camera 10s Confirmed Mismatch ({check.get('confidence_pct', 0)}%)",
                 stealth=False,
                 lat=ride["current_lat"],
                 lng=ride["current_lng"],
@@ -1901,6 +2019,70 @@ async def api_clear_anti_poaching_watch(req: Dict[str, Any]):
         _anti_poaching_watches.clear()
     await broadcast_event("incar:anti_poaching_watch", {"watch": None})
     return {"ok": True}
+
+
+@fastapi_app.get("/api/incar/post-ride-watch")
+async def api_get_post_ride_watches():
+    return {"watches": list(_post_ride_watches.values())}
+
+
+@fastapi_app.post("/api/incar/post-ride-watch/clear")
+async def api_clear_post_ride_watch(req: Dict[str, Any]):
+    drv_id = req.get("driver_id")
+    if drv_id:
+        _post_ride_watches.pop(drv_id, None)
+    else:
+        _post_ride_watches.clear()
+    await broadcast_event("incar:post_ride_watch", {"watch": None})
+    return {"ok": True}
+
+
+@fastapi_app.post("/api/incar/post-ride-watch/simulate-move")
+async def api_simulate_post_ride_move(req: Dict[str, Any]):
+    """Demo helper: simulates car moving >100m after ride finish with passenger still inside."""
+    drv_id = req.get("driver_id") or "drv_sunita"
+    dist_m = float(req.get("distance_m") or 135.0)
+    person_count = int(req.get("person_count") or 2)
+    watch = _post_ride_watches.get(drv_id)
+    if not watch:
+        watch = {
+            "ride_id": req.get("ride_id") or f"DONE-{uuid.uuid4().hex[:5].upper()}",
+            "driver_id": drv_id,
+            "rider_name": "Priya Sharma",
+            "plate_number": "BR 01 PW 4821",
+            "drop_lat": 25.6093,
+            "drop_lng": 85.1376,
+            "distance_moved_m": dist_m,
+            "threshold_m": POST_RIDE_ALERT_DIST_M,
+            "last_person_count": person_count,
+            "alerted": False,
+            "active": True,
+            "started_at": datetime.now().strftime("%H:%M:%S"),
+        }
+        _post_ride_watches[drv_id] = watch
+    else:
+        watch["distance_moved_m"] = dist_m
+        watch["last_person_count"] = person_count
+
+    alert_saved = None
+    if dist_m > POST_RIDE_ALERT_DIST_M and person_count >= 2 and not watch.get("alerted"):
+        watch["alerted"] = True
+        alert_saved = await _create_and_broadcast_sos(
+            SOSAlertRequest(
+                ride_id=watch["ride_id"],
+                rider_name=watch["rider_name"],
+                alert_type="POST_RIDE_PASSENGER_STILL_IN_CAR",
+                trigger_source=(
+                    f"Post-Ride Alert: Passenger still in {watch['plate_number']} "
+                    f"({person_count} people) & car moved {round(dist_m)}m (>100m) after ride finished!"
+                ),
+                stealth=False,
+                lat=float(watch["drop_lat"]),
+                lng=float(watch["drop_lng"]),
+            )
+        )
+    await broadcast_event("incar:post_ride_watch", {"watch": watch})
+    return {"ok": True, "watch": watch, "alert": alert_saved}
 
 
 async def _create_and_broadcast_sos(req: SOSAlertRequest) -> Dict[str, Any]:
@@ -2846,6 +3028,37 @@ async def api_patch_driver(driver_id: str, req: DriverVerifyPatch):
 
 @fastapi_app.post("/api/driver/gps")
 async def api_driver_live_gps(req: DriverGpsUpdateRequest):
+    # Check Post-Ride >100m Passenger-Still-In-Car Watch on every live driver GPS update!
+    post_watch = _post_ride_watches.get(req.driver_id)
+    if post_watch and post_watch.get("active"):
+        moved_m = round(
+            haversine_km(post_watch["drop_lat"], post_watch["drop_lng"], req.lat, req.lng) * 1000.0,
+            1,
+        )
+        post_watch["distance_moved_m"] = moved_m
+        await broadcast_event("incar:post_ride_watch", {"watch": post_watch})
+        if (
+            moved_m > POST_RIDE_ALERT_DIST_M
+            and not post_watch.get("alerted")
+            and int(post_watch.get("last_person_count") or 0) >= 2
+        ):
+            post_watch["alerted"] = True
+            await _create_and_broadcast_sos(
+                SOSAlertRequest(
+                    ride_id=post_watch["ride_id"],
+                    rider_name=post_watch["rider_name"],
+                    alert_type="POST_RIDE_PASSENGER_STILL_IN_CAR",
+                    trigger_source=(
+                        f"Post-Ride Alert: Passenger still in {post_watch['plate_number']} "
+                        f"({post_watch['last_person_count']} people) & car moved {round(moved_m)}m (>100m) after drop-off!"
+                    ),
+                    stealth=False,
+                    lat=req.lat,
+                    lng=req.lng,
+                )
+            )
+            await broadcast_event("incar:post_ride_watch", {"watch": post_watch})
+
     with db_cursor() as cur:
         cur.execute("UPDATE drivers SET lat = ?, lng = ?, heading = ? WHERE id = ?;", (req.lat, req.lng, req.heading, req.driver_id))
         if req.ride_id:

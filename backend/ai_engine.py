@@ -6,6 +6,7 @@ import math
 import os
 import shutil
 import subprocess
+import threading
 import time
 import urllib.request
 import wave
@@ -129,8 +130,10 @@ class LocalAIEngine:
         self.vision_backend: str = "uninitialized"
 
         self._detector = None
+        self._cabin_detector = None
         self._recognizer = None
         self._haar_cascade = None
+        self._vision_lock = threading.Lock()
 
         # Trained Compatible Offline Neural Models + Offline Vosk Speech Recognizer
         self._telemetry_bundle = None
@@ -306,12 +309,19 @@ class LocalAIEngine:
         if yunet_ok and sface_ok and hasattr(cv2, "FaceDetectorYN") and hasattr(cv2, "FaceRecognizerSF"):
             try:
                 self._detector = cv2.FaceDetectorYN.create(
-                    str(YUNET_PATH), "", (320, 320), score_threshold=0.65, nms_threshold=0.3, top_k=5
+                    str(YUNET_PATH), "", (320, 320), score_threshold=0.65, nms_threshold=0.3, top_k=10
+                )
+                # Dedicated higher-sensitivity detector for in-car cabin occupancy & back-seat passengers
+                self._cabin_detector = cv2.FaceDetectorYN.create(
+                    str(YUNET_PATH), "", (320, 320), score_threshold=0.40, nms_threshold=0.35, top_k=10
                 )
                 self._recognizer = cv2.FaceRecognizerSF.create(str(SFACE_PATH), "")
                 dummy = np.zeros((320, 320, 3), dtype=np.uint8)
-                self._detector.setInputSize((320, 320))
-                self._detector.detect(dummy)
+                with self._vision_lock:
+                    self._detector.setInputSize((320, 320))
+                    self._detector.detect(dummy)
+                    self._cabin_detector.setInputSize((320, 320))
+                    self._cabin_detector.detect(dummy)
                 self.vision_backend = "OpenCV YuNet + SFace 128-D ONNX (Cached Offline)"
                 return self.vision_backend
             except Exception:
@@ -1026,17 +1036,18 @@ class LocalAIEngine:
             sc = 640.0 / max(h, w)
             img = cv2.resize(img, (int(w * sc), int(h * sc)))
         ih, iw = img.shape[:2]
-        self._detector.setInputSize((iw, ih))
-        _, faces = self._detector.detect(img)
+        with self._vision_lock:
+            self._detector.setInputSize((iw, ih))
+            _, faces = self._detector.detect(img)
+            if faces is None or len(faces) == 0:
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                return {"face_detected": False, "embedding": None, "latency_ms": latency_ms}
+
+            primary = max(faces, key=lambda f: float(f[2] * f[3]))
+            aligned = self._recognizer.alignCrop(img, primary)
+            vec = self._recognizer.feature(aligned).flatten().astype(np.float64)
+            vec = (vec / (np.linalg.norm(vec) or 1.0)).tolist()
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-
-        if faces is None or len(faces) == 0:
-            return {"face_detected": False, "embedding": None, "latency_ms": latency_ms}
-
-        primary = max(faces, key=lambda f: float(f[2] * f[3]))
-        aligned = self._recognizer.alignCrop(img, primary)
-        vec = self._recognizer.feature(aligned).flatten().astype(np.float64)
-        vec = (vec / (np.linalg.norm(vec) or 1.0)).tolist()
         return {"face_detected": True, "embedding": vec, "latency_ms": latency_ms}
 
     def verify_passengers_in_frame(
@@ -1060,23 +1071,25 @@ class LocalAIEngine:
             sc = 640.0 / max(h, w)
             img = cv2.resize(img, (int(w * sc), int(h * sc)))
         ih, iw = img.shape[:2]
-        self._detector.setInputSize((iw, ih))
-        _, faces = self._detector.detect(img)
-        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-
-        if faces is None or len(faces) == 0:
-            return {
-                "ok": False,
-                "faces_seen": 0,
-                "reason": "No passenger face detected in driver camera. Point camera clearly at passenger(s).",
-                "latency_ms": latency_ms,
-            }
-
+        detector = self._cabin_detector or self._detector
         probe_vecs: List[List[float]] = []
-        for f in faces:
-            aligned = self._recognizer.alignCrop(img, f)
-            vec = self._recognizer.feature(aligned).flatten().astype(np.float64)
-            probe_vecs.append((vec / (np.linalg.norm(vec) or 1.0)).tolist())
+        with self._vision_lock:
+            detector.setInputSize((iw, ih))
+            _, faces = detector.detect(img)
+            if faces is None or len(faces) == 0:
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                return {
+                    "ok": False,
+                    "faces_seen": 0,
+                    "reason": "No passenger face detected in driver camera. Point camera clearly at passenger(s).",
+                    "latency_ms": latency_ms,
+                }
+
+            for f in faces:
+                aligned = self._recognizer.alignCrop(img, f)
+                vec = self._recognizer.feature(aligned).flatten().astype(np.float64)
+                probe_vecs.append((vec / (np.linalg.norm(vec) or 1.0)).tolist())
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
         valid_enrolled = [p for p in enrolled_passengers if p.get("embedding")]
         matched_names: List[str] = []
@@ -1158,11 +1171,65 @@ class LocalAIEngine:
             sc = 640.0 / max(h, w)
             img = cv2.resize(img, (int(w * sc), int(h * sc)))
         ih, iw = img.shape[:2]
-        self._detector.setInputSize((iw, ih))
-        _, faces = self._detector.detect(img)
-        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
-        if faces is None or len(faces) == 0:
+        # Gentle CLAHE brightness boost helps detect shadowed / back-seat passenger faces
+        try:
+            lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+            l_ch, a_ch, b_ch = cv2.split(lab)
+            clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8))
+            det_img = cv2.cvtColor(cv2.merge((clahe.apply(l_ch), a_ch, b_ch)), cv2.COLOR_LAB2BGR)
+        except Exception:
+            det_img = img
+
+        detector = self._cabin_detector or self._detector
+        face_items = []
+        with self._vision_lock:
+            detector.setInputSize((iw, ih))
+            _, faces = detector.detect(det_img)
+            if faces is None or len(faces) == 0:
+                latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                return {
+                    "ok": True,
+                    "face_visible": False,
+                    "faces_detected": 0,
+                    "person_count": 0,
+                    "boxes": [],
+                    "expected_occupants": 1 if post_cancel_watch else (1 + expected_passengers),
+                    "matched_passengers": 0,
+                    "unrecognized_faces": 0,
+                    "wrong_driver": False,
+                    "poaching_detected": False,
+                    "occupancy_mismatch": False,
+                    "note": "No person detected in cabin frame (RAM check).",
+                    "latency_ms": latency_ms,
+                }
+
+            # Extract embeddings + normalized bounding boxes for every detected person in the cabin
+            for f in faces:
+                fx, fy, fw, fh = float(f[0]), float(f[1]), float(f[2]), float(f[3])
+                score = float(f[-1]) if len(f) > 4 else 0.95
+                if fw < 18 or fh < 18:
+                    continue
+                area = fw * fh
+                aligned = self._recognizer.alignCrop(img, f)
+                vec = self._recognizer.feature(aligned).flatten().astype(np.float64)
+                vec = (vec / (np.linalg.norm(vec) or 1.0)).tolist()
+                face_items.append(
+                    {
+                        "area": area,
+                        "vec": vec,
+                        "x_pct": round(max(0.0, fx / max(1, iw)), 4),
+                        "y_pct": round(max(0.0, fy / max(1, ih)), 4),
+                        "w_pct": round(min(1.0, fw / max(1, iw)), 4),
+                        "h_pct": round(min(1.0, fh / max(1, ih)), 4),
+                        "det_score": round(score, 3),
+                    }
+                )
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        # Explicitly clear raw image references right away (RAM-only guarantee)
+        del img, det_img
+
+        if not face_items:
             return {
                 "ok": True,
                 "face_visible": False,
@@ -1179,30 +1246,7 @@ class LocalAIEngine:
                 "latency_ms": latency_ms,
             }
 
-        faces_detected = len(faces)
-        # Extract embeddings + normalized bounding boxes for every detected person in the cabin
-        face_items = []
-        for f in faces:
-            fx, fy, fw, fh = float(f[0]), float(f[1]), float(f[2]), float(f[3])
-            score = float(f[-1]) if len(f) > 4 else 0.95
-            area = fw * fh
-            aligned = self._recognizer.alignCrop(img, f)
-            vec = self._recognizer.feature(aligned).flatten().astype(np.float64)
-            vec = (vec / (np.linalg.norm(vec) or 1.0)).tolist()
-            face_items.append(
-                {
-                    "area": area,
-                    "vec": vec,
-                    "x_pct": round(max(0.0, fx / max(1, iw)), 4),
-                    "y_pct": round(max(0.0, fy / max(1, ih)), 4),
-                    "w_pct": round(min(1.0, fw / max(1, iw)), 4),
-                    "h_pct": round(min(1.0, fh / max(1, ih)), 4),
-                    "det_score": round(score, 3),
-                }
-            )
-        # Explicitly clear raw image reference right away (RAM-only guarantee)
-        del img, aligned
-
+        faces_detected = len(face_items)
         face_items.sort(key=lambda x: x["area"], reverse=True)
         primary_vec = face_items[0]["vec"]
 

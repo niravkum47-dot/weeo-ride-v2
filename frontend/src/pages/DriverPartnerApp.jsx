@@ -49,6 +49,7 @@ export default function DriverPartnerApp() {
     drivers,
     activeRide,
     antiPoachingWatch,
+    postRideWatch,
     enrolledFaces,
     driverDocuments,
     currentDriverUser,
@@ -71,13 +72,26 @@ export default function DriverPartnerApp() {
   const [pinBusy, setPinBusy] = useState(false);
 
   // Live GPS + Mandatory Women-Shield In-Car Camera Module
-  const [streamingGps, setStreamingGps] = useState(false);
+  const [streamingGps, setStreamingGps] = useState(true);
+  const [driverLocation, setDriverLocation] = useState(() => ({
+    lat: pickup?.lat || 25.6093,
+    lng: pickup?.lng || 85.1376,
+    accuracy: null,
+    speed_kmh: 0,
+    heading: 0,
+    address: 'Locating your driver GPS...',
+    updatedAt: null,
+    status: 'locating', // 'locating' | 'live' | 'error'
+  }));
+  const [driverLocateSeq, setDriverLocateSeq] = useState(0);
+  const lastDriverRevRef = useRef({ lat: null, lng: null });
   const [incarCamOn, setIncarCamOn] = useState(false);
   const [incarFacingMode, setIncarFacingMode] = useState('user');
   const [incarStatusNote, setIncarStatusNote] = useState('Standby (RAM-only, 0 disk recording)');
   const [incarBoxes, setIncarBoxes] = useState([]);
   const [incarPersonCount, setIncarPersonCount] = useState(0);
   const [incarExpectedCount, setIncarExpectedCount] = useState(2);
+  const [faceGraceSeconds, setFaceGraceSeconds] = useState(0);
   const [occupancyCountdown, setOccupancyCountdown] = useState(120);
   const [occupancyAlertBanner, setOccupancyAlertBanner] = useState('');
   const incarVideoRef = useRef(null);
@@ -129,7 +143,8 @@ export default function DriverPartnerApp() {
     (activeRide?.vehicle_type || currentDriver?.vehicle_type || '').toLowerCase() === 'bike';
 
   const isMandatoryWomenShieldCam =
-    !isTwoWheeler && Boolean(activeRide?.women_only || antiPoachingWatch?.active);
+    !isTwoWheeler &&
+    Boolean(activeRide?.women_only || antiPoachingWatch?.active || postRideWatch?.active);
 
   // Automatically enforce Mandatory In-Car Camera for enclosed Women-Shield vehicles (N/A for Bikes/2-wheelers)
   useEffect(() => {
@@ -210,25 +225,101 @@ export default function DriverPartnerApp() {
     [driverDocuments, currentDriver.id]
   );
 
-  // Live Partner Smartphone GPS Streaming
+  const applyDriverGps = (lat, lng, accuracy = null, heading = 0, speedMs = null) => {
+    const cleanLat = Number(Number(lat).toFixed(6));
+    const cleanLng = Number(Number(lng).toFixed(6));
+    const speedKmh = speedMs != null && speedMs >= 0 ? Math.round(speedMs * 3.6) : 0;
+    const nowStr = new Date().toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+
+    setDriverLocation((prev) => ({
+      ...prev,
+      lat: cleanLat,
+      lng: cleanLng,
+      accuracy: accuracy != null ? Math.round(accuracy) : prev.accuracy,
+      speed_kmh: speedKmh,
+      heading: heading || prev.heading || 0,
+      updatedAt: nowStr,
+      status: 'live',
+    }));
+
+    // Reverse-geocode driver street address when moved meaningfully
+    const prevRev = lastDriverRevRef.current;
+    if (
+      prevRev.lat === null ||
+      Math.hypot(cleanLat - prevRev.lat, cleanLng - prevRev.lng) > 0.0003
+    ) {
+      lastDriverRevRef.current = { lat: cleanLat, lng: cleanLng };
+      apiFetch(`/api/location/reverse?lat=${cleanLat}&lng=${cleanLng}`)
+        .then((rev) => {
+          if (rev?.ok && rev.address) {
+            setDriverLocation((prev) => ({ ...prev, address: rev.address }));
+          }
+        })
+        .catch(() => {});
+    }
+
+    if (streamingGps) {
+      apiFetch('/api/driver/gps', {
+        method: 'POST',
+        body: JSON.stringify({
+          driver_id: currentDriver.id,
+          ride_id: activeRide?.id || null,
+          lat: cleanLat,
+          lng: cleanLng,
+          heading: heading || 90,
+          speed_kmh: speedKmh || 0,
+        }),
+      }).catch(() => {});
+    }
+  };
+
+  const detectDriverLiveGps = () => {
+    if (!navigator.geolocation) {
+      setDriverLocation((prev) => ({ ...prev, status: 'error', address: 'GPS not supported on this browser' }));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        applyDriverGps(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          pos.coords.accuracy,
+          pos.coords.heading || 0,
+          pos.coords.speed
+        );
+        setDriverLocateSeq((s) => s + 1);
+      },
+      () => {
+        setDriverLocation((prev) => ({
+          ...prev,
+          status: prev.status === 'live' ? 'live' : 'error',
+          address: prev.status === 'live' ? prev.address : 'Allow location permission for Driver GPS',
+        }));
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
+
+  // Continuous Real-Time Driver Smartphone GPS (Always tracks Driver's OWN position!)
   useEffect(() => {
-    if (!streamingGps || !navigator.geolocation) return undefined;
+    detectDriverLiveGps();
+    if (!navigator.geolocation) return undefined;
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
-        apiFetch('/api/driver/gps', {
-          method: 'POST',
-          body: JSON.stringify({
-            driver_id: currentDriver.id,
-            ride_id: activeRide?.id || null,
-            lat: Number(pos.coords.latitude.toFixed(6)),
-            lng: Number(pos.coords.longitude.toFixed(6)),
-            heading: pos.coords.heading || 90,
-            speed_kmh: pos.coords.speed ? pos.coords.speed * 3.6 : 26,
-          }),
-        }).catch(() => {});
+        applyDriverGps(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          pos.coords.accuracy,
+          pos.coords.heading || 0,
+          pos.coords.speed
+        );
       },
       () => {},
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
     );
     return () => navigator.geolocation.clearWatch(watchId);
   }, [streamingGps, currentDriver.id, activeRide?.id]);
@@ -245,12 +336,22 @@ export default function DriverPartnerApp() {
     ctx.clearRect(0, 0, cw, ch);
 
     const mirrored = incarFacingMode === 'user';
+    const videoEl = incarVideoRef.current;
+    const vw = videoEl?.videoWidth || cw;
+    const vh = videoEl?.videoHeight || ch;
+    // Match exact CSS object-cover crop so passenger boxes stay aligned to every face
+    const coverScale = Math.max(cw / vw, ch / vh);
+    const drawW = vw * coverScale;
+    const drawH = vh * coverScale;
+    const offX = (cw - drawW) / 2;
+    const offY = (ch - drawH) / 2;
+
     incarBoxes.forEach((box) => {
-      const bw = Math.max(24, box.w_pct * cw);
-      const bh = Math.max(24, box.h_pct * ch);
-      const rawX = box.x_pct * cw;
+      const bw = Math.max(24, box.w_pct * drawW);
+      const bh = Math.max(24, box.h_pct * drawH);
+      const rawX = offX + box.x_pct * drawW;
       const bx = mirrored ? cw - rawX - bw : rawX;
-      const by = box.y_pct * ch;
+      const by = offY + box.y_pct * drawH;
       const col = box.color || '#C6E000';
 
       // Main glowing bounding box
@@ -337,12 +438,12 @@ export default function DriverPartnerApp() {
           incarReqInFlightRef.current = true;
           try {
             const canvas = document.createElement('canvas');
-            canvas.width = 360;
+            canvas.width = 640;
             canvas.height = Math.round(
-              (incarVideoRef.current.videoHeight / incarVideoRef.current.videoWidth) * 360
-            ) || 240;
+              (incarVideoRef.current.videoHeight / incarVideoRef.current.videoWidth) * 640
+            ) || 480;
             canvas.getContext('2d').drawImage(incarVideoRef.current, 0, 0, canvas.width, canvas.height);
-            const frameB64 = canvas.toDataURL('image/jpeg', 0.68);
+            const frameB64 = canvas.toDataURL('image/jpeg', 0.72);
 
             if (activeRide?.id) {
               getSocket().emit('incar_frame_buffer', {
@@ -362,9 +463,14 @@ export default function DriverPartnerApp() {
             if (Array.isArray(res.boxes)) setIncarBoxes(res.boxes);
             if (typeof res.person_count === 'number') setIncarPersonCount(res.person_count);
             if (typeof res.expected_occupants === 'number') setIncarExpectedCount(res.expected_occupants);
+            setFaceGraceSeconds(
+              res.pending_verification ? Number(res.pending_seconds_remaining || 0) : 0
+            );
             if (res.note) setIncarStatusNote(res.note);
-            if (res.poaching_detected || res.occupancy_mismatch) {
+            if (res.poaching_detected || res.occupancy_mismatch || res.wrong_driver_confirmed) {
               setOccupancyAlertBanner(res.note || 'ALERT: Unauthorized person count in cabin!');
+            } else if (!res.pending_verification) {
+              setOccupancyAlertBanner('');
             }
           } catch {
             // ignore offline transient
@@ -706,6 +812,55 @@ export default function DriverPartnerApp() {
                 </div>
               )}
 
+              {faceGraceSeconds > 0 && (
+                <div className="rounded-xl bg-amber-100 border border-amber-400 p-2.5 text-[11px] font-extrabold text-amber-900">
+                  ⏳ Head moved? Re-checking face for {faceGraceSeconds}s — turns GREEN if confirmed (prevents false alarms).
+                </div>
+              )}
+
+              {postRideWatch?.active && (
+                <div
+                  className={`rounded-xl px-3 py-2.5 text-[11px] space-y-1.5 border ${
+                    postRideWatch.alerted
+                      ? 'bg-sos text-white border-sos'
+                      : 'bg-zinc-900 text-white border-lime/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-black">
+                    <span>
+                      {postRideWatch.alerted
+                        ? '🚨 POST-RIDE ALERT SENT (Passenger Still In Car >100m!)'
+                        : '🛡️ Post-Ride >100m Watch Active'}
+                    </span>
+                    <span className={postRideWatch.alerted ? 'text-white' : 'text-lime'}>
+                      {Math.round(postRideWatch.distance_moved_m || 0)}m / 100m
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10px] opacity-90">
+                    <span>
+                      Cabin: {postRideWatch.last_person_count ?? incarPersonCount} person(s) • Alerts if ≥2 people & car moves &gt;100m
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        apiFetch('/api/incar/post-ride-watch/simulate-move', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            driver_id: currentDriver.id,
+                            ride_id: postRideWatch.ride_id,
+                            distance_m: 140,
+                            person_count: Math.max(2, incarPersonCount || 2),
+                          }),
+                        }).catch(() => {})
+                      }
+                      className="shrink-0 rounded-lg bg-lime px-2 py-1 text-[9.5px] font-black text-black"
+                    >
+                      Test &gt;100m Move
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {occupancyAlertBanner && (
                 <div className="rounded-xl bg-sos/15 border border-sos p-2.5 text-[11px] font-extrabold text-sos">
                   {occupancyAlertBanner}
@@ -782,8 +937,49 @@ export default function DriverPartnerApp() {
             </section>
             )}
 
+            {/* DRIVER'S OWN REAL-TIME GPS LOCATION HUD */}
+            <div className="rounded-2xl bg-black text-white px-3.5 py-2.5 flex items-center justify-between gap-2.5 border border-lime/40">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <span className="relative flex h-2.5 w-2.5 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-lime opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-lime" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[10.5px] font-black">
+                    <span className="text-lime">
+                      {driverLocation.status === 'live'
+                        ? 'YOUR DRIVER GPS • LIVE'
+                        : driverLocation.status === 'error'
+                        ? 'DRIVER GPS BLOCKED'
+                        : 'LOCATING DRIVER...'}
+                    </span>
+                    <span className="font-mono text-zinc-300">
+                      {driverLocation.lat.toFixed(5)}, {driverLocation.lng.toFixed(5)}
+                    </span>
+                    {driverLocation.accuracy != null && (
+                      <span className="rounded bg-lime px-1.5 py-0.2 text-[9px] font-black text-black">
+                        ±{driverLocation.accuracy}m
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-zinc-400 truncate">
+                    {driverLocation.address}
+                    {driverLocation.updatedAt ? ` • ${driverLocation.updatedAt}` : ''}
+                    {` • ${driverLocation.speed_kmh} km/h`}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={detectDriverLiveGps}
+                className="shrink-0 rounded-xl bg-lime px-2.5 py-1.5 text-[10px] font-black text-black hover:brightness-95"
+              >
+                My GPS
+              </button>
+            </div>
+
             {/* Live Route Map */}
-            <div className="h-[235px] w-full overflow-hidden rounded-2xl bg-[#F3F3F3] border border-zinc-200">
+            <div className="h-[255px] w-full overflow-hidden rounded-2xl bg-[#F3F3F3] border border-zinc-200">
               <DualMap
                 pickup={
                   activeRide
@@ -792,7 +988,11 @@ export default function DriverPartnerApp() {
                         lng: activeRide.pickup_lng,
                         name: activeRide.pickup_name,
                       }
-                    : pickup
+                    : {
+                        lat: driverLocation.lat,
+                        lng: driverLocation.lng,
+                        name: driverLocation.address,
+                      }
                 }
                 dropoff={
                   activeRide
@@ -806,11 +1006,13 @@ export default function DriverPartnerApp() {
                 drivers={drivers}
                 womenOnly={false}
                 offlineMode={offlineMode}
-                gpsLocateSeq={gpsLocateSeq}
-                gpsAccuracyMeters={gpsAccuracyMeters}
+                gpsLocateSeq={driverLocateSeq}
+                gpsAccuracyMeters={driverLocation.accuracy}
+                liveDriverLocation={driverLocation}
+                liveDriverLabel="YOU • DRIVER"
                 liveRiderLocation={liveRiderLocation}
                 liveRiderLabel="PASSENGER • LIVE"
-                onLocateMe={detectLiveGps}
+                onLocateMe={detectDriverLiveGps}
                 activeRide={activeRide}
               />
             </div>
