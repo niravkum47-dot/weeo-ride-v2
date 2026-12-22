@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeeO RIDE V2 — AI-Powered Women's Safety Ride-Hailing Platform</title>
+  <meta name="description" content="Server-first AI women's safety ride-hailing platform with offline demo mode, live in-car person bounding boxes, 10s head-turn grace period, anti-poaching guard, and zero-surge fair fares." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --black: #000000;
+      --dark: #111114;
+      --card-dark: #18181b;
+      --white: #ffffff;
+      --grey: #f3f3f3;
+      --border: #e4e4e7;
+      --muted: #52525b;
+      --lime: #c6e000;
+      --lime-hover: #b4cb00;
+      --sos: #e11d48;
+      --amber: #f59e0b;
+      --blue: #2563eb;
+      --emerald: #059669;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--white);
+      color: var(--black);
+      line-height: 1.55;
+      letter-spacing: -0.015em;
+      overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+
+    /* NAV */
+    nav {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(0,0,0,0.92); backdrop-filter: blur(12px);
+      border-bottom: 1px solid #27272a;
+    }
+    .nav-inner {
+      display: flex; align-items: center; justify-content: space-between;
+      height: 68px; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 1.15rem; color: var(--white); }
+    .brand-dot {
+      width: 30px; height: 30px; border-radius: 10px;
+      background: var(--lime); color: var(--black);
+      display: grid; place-items: center; font-weight: 900; font-size: 0.95rem;
+    }
+    .nav-links { display: flex; gap: 22px; color: #d4d4d8; font-size: 0.88rem; font-weight: 600; }
+    .nav-links a:hover { color: var(--lime); }
+    .nav-cta {
+      background: var(--lime); color: var(--black);
+      padding: 9px 16px; border-radius: 999px;
+      font-size: 0.84rem; font-weight: 800; transition: 0.2s;
+    }
+    .nav-cta:hover { background: var(--lime-hover); transform: translateY(-1px); }
+
+    /* HERO */
+    .hero {
+      background: var(--black); color: var(--white);
+      padding: 84px 0 72px; position: relative; overflow: hidden;
+      border-top: 4px solid var(--lime);
+    }
+    .hero::before {
+      content: ""; position: absolute; right: -120px; top: -120px;
+      width: 460px; height: 460px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(198,224,0,0.18), transparent 68%);
+      pointer-events: none;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--lime); color: var(--black);
+      font-size: 0.75rem; font-weight: 900; text-transform: uppercase;
+      letter-spacing: 0.05em; padding: 6px 14px; border-radius: 999px;
+    }
+    .hero h1 {
+      font-size: clamp(2.6rem, 6vw, 4.4rem);
+      font-weight: 900; line-height: 1.04; margin-top: 20px;
+      letter-spacing: -0.04em;
+    }
+    .hero h1 span { color: var(--lime); }
+    .hero-sub {
+      max-width: 720px; color: #d4d4d8; font-size: 1.12rem;
+      margin-top: 18px; font-weight: 400;
+    }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+    .btn-lime {
+      background: var(--lime); color: var(--black);
+      padding: 13px 24px; border-radius: 14px;
+      font-weight: 900; font-size: 0.94rem; transition: 0.2s;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-lime:hover { background: var(--lime-hover); transform: translateY(-2px); }
+    .btn-ghost {
+      background: #1f1f23; color: var(--white);
+      border: 1px solid #3f3f46;
+      padding: 13px 22px; border-radius: 14px;
+      font-weight: 700; font-size: 0.94rem; transition: 0.2s;
+      display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-ghost:hover { border-color: var(--lime); color: var(--lime); }
+
+    .hero-stats {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+      margin-top: 48px;
+    }
+    .stat-card {
+      background: var(--card-dark); border: 1px solid #27272a;
+      border-radius: 18px; padding: 20px;
+    }
+    .stat-card.highlight { border-color: var(--lime); }
+    .stat-num { font-size: 1.85rem; font-weight: 900; color: var(--lime); }
+    .stat-lbl { font-size: 0.85rem; color: #a1a1aa; margin-top: 4px; font-weight: 600; }
+
+    /* SECTIONS */
+    section { padding: 76px 0; }
+    section.alt { background: var(--grey); }
+    section.dark { background: var(--black); color: var(--white); }
+    .sec-head { max-width: 720px; margin-bottom: 40px; }
+    .sec-tag {
+      display: inline-block; background: var(--lime); color: var(--black);
+      font-size: 0.72rem; font-weight: 900; text-transform: uppercase;
+      letter-spacing: 0.06em; padding: 4px 12px; border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .sec-head h2 { font-size: clamp(1.9rem, 3.6vw, 2.6rem); font-weight: 900; line-height: 1.1; }
+    .sec-head p { color: var(--muted); margin-top: 10px; font-size: 1.02rem; }
+    section.dark .sec-head p { color: #a1a1aa; }
+
+    /* GRIDS */
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
+
+    .card {
+      background: var(--white); border: 1px solid var(--border);
+      border-radius: 20px; padding: 24px;
+    }
+    .card.dark-card { background: var(--card-dark); border-color: #27272a; color: var(--white); }
+    .card.sos-card { background: #fff1f2; border: 2px solid var(--sos); }
+    .card h3 { font-size: 1.15rem; font-weight: 800; margin-bottom: 8px; }
+    .card p { font-size: 0.92rem; color: var(--muted); }
+    .card.dark-card p { color: #a1a1aa; }
+    .kpi-big { font-size: 2.1rem; font-weight: 900; color: var(--sos); line-height: 1.05; }
+    .kpi-big.black { color: var(--black); }
+    .kpi-src { font-size: 0.74rem; color: #71717a; margin-top: 10px; font-weight: 600; }
+
+    /* 3 APPS */
+    .app-card {
+      border-radius: 22px; overflow: hidden; border: 1.5px solid var(--border);
+      background: var(--white); display: flex; flex-direction: column;
+    }
+    .app-hdr { padding: 18px 22px; font-weight: 900; font-size: 0.95rem; letter-spacing: 0.02em; }
+    .app-hdr.lime { background: var(--lime); color: var(--black); }
+    .app-hdr.black { background: var(--black); color: var(--lime); }
+    .app-hdr.grey { background: #e4e4e7; color: var(--black); }
+    .app-body { padding: 22px; }
+    .app-body ul { list-style: none; display: grid; gap: 11px; }
+    .app-body li { font-size: 0.91rem; color: #27272a; padding-left: 20px; position: relative; }
+    .app-body li::before {
+      content: "✓"; position: absolute; left: 0; top: 0;
+      color: var(--emerald); font-weight: 900;
+    }
+
+    /* INTERACTIVE IN-CAR CAM DEMO */
+    .cam-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+    .cam-tab {
+      background: #1f1f23; color: #e4e4e7; border: 1px solid #3f3f46;
+      padding: 10px 16px; border-radius: 12px; font-weight: 800; font-size: 0.85rem;
+      cursor: pointer; transition: 0.2s;
+    }
+    .cam-tab.active { background: var(--lime); color: var(--black); border-color: var(--lime); }
+    .cam-stage {
+      background: #0d0e12; border: 2px solid var(--lime); border-radius: 22px;
+      padding: 20px; position: relative; min-height: 330px;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .cam-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .cam-tag {
+      background: rgba(0,0,0,0.85); border: 1px solid var(--lime); color: var(--lime);
+      padding: 5px 12px; border-radius: 8px; font-size: 0.72rem; font-weight: 900;
+    }
+    .cam-count {
+      padding: 6px 14px; border-radius: 10px; font-size: 0.82rem; font-weight: 900;
+      background: var(--lime); color: var(--black);
+    }
+    .cam-count.amber { background: var(--amber); color: var(--black); }
+    .cam-count.red { background: var(--sos); color: var(--white); animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+    .cam-boxes {
+      display: flex; justify-content: center; gap: 36px; flex-wrap: wrap;
+      padding: 26px 10px;
+    }
+    .person-box {
+      width: 190px; height: 185px; border: 3px solid var(--lime);
+      border-radius: 8px; position: relative; display: flex;
+      flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(198,224,0,0.05);
+    }
+    .person-box.amber { border-color: var(--amber); background: rgba(245,158,11,0.07); }
+    .person-box.red { border-color: var(--sos); background: rgba(225,29,72,0.08); }
+    .p-label {
+      position: absolute; top: -26px; left: -3px;
+      background: var(--lime); color: var(--black);
+      font-size: 0.73rem; font-weight: 900; padding: 3px 9px; border-radius: 6px 6px 0 0;
+      white-space: nowrap;
+    }
+    .person-box.amber .p-label { background: var(--amber); color: var(--black); }
+    .person-box.red .p-label { background: var(--sos); color: var(--white); }
+    .avatar-ring {
+      width: 56px; height: 56px; border-radius: 50%;
+      border: 2.5px solid #94a3b8; margin-bottom: 10px;
+      display: grid; place-items: center; font-weight: 900; font-size: 1.2rem; color: #e4e4e7;
+    }
+    .cam-foot {
+      background: rgba(0,0,0,0.85); color: #e4e4e7; border-radius: 12px;
+      padding: 11px 16px; font-size: 0.85rem; font-weight: 700;
+    }
+
+    /* TABLE */
+    .table-wrap { overflow-x: auto; border-radius: 18px; border: 1px solid var(--border); background: var(--white); }
+    table { width: 100%; border-collapse: collapse; min-width: 640px; }
+    th, td { text-align: left; padding: 14px 18px; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+    th { background: var(--black); color: var(--lime); font-weight: 800; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    tr:last-child td { border-bottom: none; }
+    .badge-ok { background: var(--lime); color: var(--black); font-weight: 900; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; }
+    .badge-no { background: #f4f4f5; color: #52525b; font-weight: 800; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; }
+
+    /* CODE */
+    pre {
+      background: #0d0e12; color: #e4e4e7; border: 1px solid #27272a;
+      border-radius: 16px; padding: 18px 20px; overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86rem; line-height: 1.6;
+    }
+    pre span.c { color: #71717a; }
+    pre span.k { color: var(--lime); }
+
+    /* FOOTER */
+    footer {
+      background: var(--black); color: #a1a1aa;
+      border-top: 2px solid var(--lime); padding: 40px 0; text-align: center; font-size: 0.88rem;
+    }
+    footer strong { color: var(--white); }
+
+    @media (max-width: 960px) {
+      .hero-stats, .grid-4 { grid-template-columns: repeat(2, 1fr); }
+      .grid-3 { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .hero-stats, .grid-4, .grid-2 { grid-template-columns: 1fr; }
+      .hero { padding: 56px 0 48px; }
+      section { padding: 52px 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav>
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-dot">W</span>
+        <span>WeeO RIDE <span style="color:var(--lime)">V2</span></span>
+      </a>
+      <div class="nav-links">
+        <a href="#data">Data & Proof</a>
+        <a href="#apps">3 Apps</a>
+        <a href="#camera">Live Cam Demo</a>
+        <a href="#ai">AI Stack</a>
+        <a href="#dataset">Dataset</a>
+        <a href="#start">Quick Start</a>
+      </div>
+      <a class="nav-cta" href="https://github.com/niravkum47-dot/weeo-ride-v2" target="_blank" rel="noreferrer">GitHub Repo ↗</a>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <header class="hero" id="top">
+    <div class="container">
+      <span class="pill">● School AI Workshop • Server-First + Offline Demo</span>
+      <h1>Safer Rides.<br /><span>AI-Protected Mobility</span> for Women.</h1>
+      <p class="hero-sub">
+        <strong>WeeO RIDE V2</strong> combines Uber × Ola simplicity with multi-model AI:
+        two-way camera verification, mandatory Women-Shield in-car person counting,
+        10-second head-turn grace period, 2-minute anti-poaching watch, post-ride &gt;100m alert,
+        and a ₹0-surge fair fare guarantee.
+      </p>
+      <div class="hero-actions">
+        <a class="btn-lime" href="https://github.com/niravkum47-dot/weeo-ride-v2" target="_blank" rel="noreferrer">View Source on GitHub</a>
+        <a class="btn-ghost" href="https://github.com/niravkum47-dot/weeo-ride-v2/blob/main/WeeO_RIDE_AI_Workshop_Presentation.pdf" target="_blank" rel="noreferrer">📄 Presentation PDF</a>
+        <a class="btn-ghost" href="https://github.com/niravkum47-dot/weeo-ride-v2/tree/main/dataset" target="_blank" rel="noreferrer">📊 Explore Dataset</a>
+      </div>
+
+      <div class="hero-stats">
+        <div class="stat-card highlight">
+          <div class="stat-num">6 / 6</div>
+          <div class="stat-lbl">Valid JSON &amp; Severity Accuracy (weeo-qwen3:4b)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num">&lt; 4.5 GB</div>
+          <div class="stat-lbl">Offline Demo VRAM Budget (RTX 3050 6GB)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num">₹0 Surge</div>
+          <div class="stat-lbl">1.0× Cap • Drivers Keep 95% Payout</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num">2-Min Guard</div>
+          <div class="stat-lbl">Post-Cancel Anti-Poaching &amp; &gt;100m Watch</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- DATA & PROOF -->
+  <section id="data">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-tag">Verified India Data</span>
+        <h2>Real Research Proving Why WeeO RIDE Is Needed</h2>
+        <p>Grounded in official public reports from NCRB, MoRTH, World Bank, Ola Mobility Institute, Oxford Economics, and Mordor Intelligence.</p>
+      </div>
+      <div class="grid-4">
+        <div class="card sos-card">
+          <div class="kpi-big">4.48 Lakh+</div>
+          <h3 style="margin-top:8px;">Crimes Against Women</h3>
+          <p>~51 registered cases every hour, including 85,310 abductions &amp; 83,344 assaults (Sec. 354).</p>
+          <div class="kpi-src">Source: NCRB Crime in India 2022–2023</div>
+        </div>
+        <div class="card sos-card">
+          <div class="kpi-big">80% – 90%</div>
+          <h3 style="margin-top:8px;">Transit Harassment</h3>
+          <p>Women commuters experiencing harassment; only <strong>1%–6%</strong> ever reported due to fear &amp; lack of proof.</p>
+          <div class="kpi-src">Source: World Bank / Urban Transit Studies</div>
+        </div>
+        <div class="card">
+          <div class="kpi-big black">2,236</div>
+          <h3 style="margin-top:8px;">Patna District (#1 Bihar)</h3>
+          <p>Out of 22,952 crimes against women in Bihar (2023), Patna recorded the highest rate at <strong>121.2 / lakh</strong>.</p>
+          <div class="kpi-src">Source: NCRB District Data 2023</div>
+        </div>
+        <div class="card">
+          <div class="kpi-big black">$31–36B</div>
+          <h3 style="margin-top:8px;">India Taxi Market (2032)</h3>
+          <p>75% of working women choose cabs primarily for safety; safe rides can add <strong>500K+</strong> women to urban jobs.</p>
+          <div class="kpi-src">Source: Mordor Intelligence / Oxford Economics</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 CONNECTED APPS -->
+  <section class="alt" id="apps">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-tag">System Architecture</span>
+        <h2>Three Connected Real-Time Applications</h2>
+        <p>Built on React + Vite + Tailwind CSS, FastAPI, Socket.IO, and SQLite with AES-256 encryption.</p>
+      </div>
+      <div class="grid-3">
+        <div class="app-card">
+          <div class="app-hdr lime">📱 Passenger App (/)</div>
+          <div class="app-body">
+            <ul>
+              <li>Live pulsing <strong>YOU • LIVE</strong> GPS marker &amp; trail</li>
+              <li>One-tap <strong>Street ↔ Satellite</strong> map toggle</li>
+              <li>Live cab-coming-to-pickup route animation</li>
+              <li>Per-vehicle passenger limits &amp; all-face enrollment</li>
+              <li>Mandatory <strong>Scan Driver Face on Phone</strong> gate</li>
+              <li>3-tap Stealth SOS &amp; voice distress code-phrase</li>
+            </ul>
+          </div>
+        </div>
+        <div class="app-card">
+          <div class="app-hdr black">🚗 Driver Partner App (/driver)</div>
+          <div class="app-body">
+            <ul>
+              <li>Independent <strong>YOU • DRIVER</strong> live GPS HUD</li>
+              <li>3-Lock trip gate (Rider scan + Driver scan + PIN)</li>
+              <li>Live YuNet person bounding boxes &amp; COUNT badge</li>
+              <li><strong>10s head-turn grace timer</strong> (turns green if ok)</li>
+              <li>Post-cancel 2-min anti-poaching &amp; <strong>&gt;100m watch</strong></li>
+              <li>PaddleOCR DL / RC / Insurance &amp; ANPR plate scan</li>
+            </ul>
+          </div>
+        </div>
+        <div class="app-card">
+          <div class="app-hdr grey">🛡️ Admin Command Center (/admin)</div>
+          <div class="app-body">
+            <ul>
+              <li>One-click <strong>Start AI</strong> Autopilot &amp; VRAM HUD</li>
+              <li>Encrypted AES-256 SOS cabin snapshot viewer</li>
+              <li>7-day auto-delete retention &amp; audit trail</li>
+              <li>Document OCR human review &amp; trust scoring</li>
+              <li>Full Simulation Lab (1× / 5× / 20× speed)</li>
+              <li>Zero Admin links exposed on Rider/Driver apps</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE IN-CAR CAM DEMO -->
+  <section class="dark" id="camera">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-tag">Interactive Preview</span>
+        <h2>Women-Shield In-Car Camera Logic</h2>
+        <p>Click any state below to preview how WeeO RIDE V2 handles RAM-only live cabin detection (enclosed vehicles only; automatically disabled for Bikes/2-wheelers).</p>
+      </div>
+      <div class="cam-tabs">
+        <button class="cam-tab active" onclick="setCamMode('normal', this)">✓ Normal Cabin (2/2)</button>
+        <button class="cam-tab" onclick="setCamMode('grace', this)">⏳ 10s Head-Turn Grace</button>
+        <button class="cam-tab" onclick="setCamMode('poach', this)">🚨 Off-App Poaching (2/1)</button>
+        <button class="cam-tab" onclick="setCamMode('postride', this)">📍 Post-Ride &gt;100m Alert</button>
+      </div>
+      <div class="cam-stage" id="camStage">
+        <div class="cam-top">
+          <span class="cam-tag" id="camTag">RAM-ONLY • LIVE PERSON BOXES</span>
+          <span class="cam-count" id="camCount">COUNT: 2 / 2</span>
+        </div>
+        <div class="cam-boxes" id="camBoxes"></div>
+        <div class="cam-foot" id="camFoot"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MULTI-MODEL AI STACK -->
+  <section id="ai">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-tag">Multi-Model AI</span>
+        <h2>5 Specialized AI Modules (Cloud-Ready &amp; Offline)</h2>
+        <p>Runs on cloud GPU servers in production, or locally inside &lt;4.5 GB VRAM on an NVIDIA RTX 3050 for zero-Wi-Fi exhibitions.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h3>OpenCV YuNet + SFace 128-D</h3>
+          <p>Dedicated cabin detector (<code>0.40</code> threshold + CLAHE boost) draws live boxes around driver &amp; back-seat passengers, with strict <code>0.65</code> 1:1 liveness checks for login.</p>
+        </div>
+        <div class="card">
+          <h3>weeo-qwen3:4b (Ollama LLM)</h3>
+          <p>Balanced few-shot grounded Qwen3-4B model achieving <strong>6/6 valid JSON</strong> and <strong>6/6 exact severity accuracy</strong> at <strong>3.26s avg latency</strong> on held-out tests.</p>
+        </div>
+        <div class="card">
+          <h3>PaddleOCR-ONNX &amp; ANPR</h3>
+          <p>Extracts Driving Licence, RC, Insurance, and Bihar number plates locally, auto-flagging expired dates or mismatched registrations.</p>
+        </div>
+        <div class="card">
+          <h3>SafePulse ML Engine</h3>
+          <p>Scores every active trip <strong>0–100</strong> in real time using speed, route deviation (&gt;150m), unscheduled stops, harsh braking, and night risk.</p>
+        </div>
+        <div class="card">
+          <h3>Vosk Offline Voice AI</h3>
+          <p>Detects hands-free secret distress code-phrases locally with zero cloud audio upload and dispatches calm Stealth SOS alerts.</p>
+        </div>
+        <div class="card">
+          <h3>MoRTH Road-Safety Grounding</h3>
+          <p>Built with real Indian road data: <strong>4,80,583 accidents</strong> &amp; <strong>44.8%</strong> two-wheeler fatalities (2023), driving overspeeding &amp; Bike GPS protection.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VEHICLE LIMITS TABLE -->
+  <section class="alt">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-tag">Safety &amp; Fair Pricing</span>
+        <h2>Per-Vehicle Passenger Limits &amp; Camera Policy</h2>
+        <p>Every ride enforces a strict seating cap (excluding driver) and ₹0 surge multiplier (1.0×).</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Vehicle Type</th>
+              <th>Max Passengers</th>
+              <th>In-Car Camera</th>
+              <th>Base Fare</th>
+              <th>Per km / Per min</th>
+              <th>Driver Payout</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Auto</strong></td><td>3</td><td><span class="badge-ok">Supported</span></td><td>₹35</td><td>₹11 / ₹1.5</td><td>95%</td></tr>
+            <tr><td><strong>Bike (2-Wheeler)</strong></td><td>1</td><td><span class="badge-no">Disabled (GPS + Phone Check)</span></td><td>₹20</td><td>₹6 / ₹1.0</td><td>95%</td></tr>
+            <tr><td><strong>Mini</strong></td><td>4</td><td><span class="badge-ok">Supported</span></td><td>₹50</td><td>₹13 / ₹1.8</td><td>95%</td></tr>
+            <tr><td><strong>Sedan</strong></td><td>4</td><td><span class="badge-ok">Supported</span></td><td>₹65</td><td>₹16 / ₹2.0</td><td>95%</td></tr>
+            <tr><td><strong>SUV</strong></td><td>6</td><td><span class="badge-ok">Supported</span></td><td>₹90</td><td>₹20 / ₹2.5</td><td>95%</td></tr>
+            <tr><td><strong>Women-Only</strong></td><td>4</td><td><span class="badge-ok">Mandatory RAM-Only + 2m Guard</span></td><td>₹55</td><td>₹13 / ₹1.8</td><td>95%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- DATASET & BENCHMARK -->
+  <section id="dataset">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-tag">Reproducible ML Data</span>
+        <h2>Train / Val / Test Dataset Structure</h2>
+        <p>Public research statistics cite official NCRB, MoRTH, World Bank, Ola, and Oxford reports. Synthetic training rows &amp; images are transparently labeled with zero real PII.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card dark-card">
+          <div class="stat-num">400 / 50 / 50</div>
+          <h3 style="margin-top:8px;">SafePulse Telemetry CSV</h3>
+          <p>Train / Val / Test split with speed, deviation, stops, harsh braking, night risk, safety score &amp; labels.</p>
+        </div>
+        <div class="card dark-card">
+          <div class="stat-num">138 / 16 / 14</div>
+          <h3 style="margin-top:8px;">Qwen3:4B ChatML JSONL</h3>
+          <p>Deduplicated, group-split instruction dataset covering triage, telemetry, fares, Hinglish support &amp; tools.</p>
+        </div>
+        <div class="card dark-card">
+          <div class="stat-num">17 Images</div>
+          <h3 style="margin-top:8px;">OCR, ANPR &amp; HUD Scenarios</h3>
+          <p>Stratified labeled image splits with manifest CSV — ready for review &amp; Colab T4 QLoRA notebook.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- QUICK START -->
+  <section class="alt" id="start">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-tag">Run Locally</span>
+        <h2>Quick Start Commands</h2>
+        <p>Launch the full backend, frontend, and optimized Ollama LLM in under 2 minutes.</p>
+      </div>
+      <pre><span class="c"># 1. Clone repository</span>
+<span class="k">git clone</span> https://github.com/niravkum47-dot/weeo-ride-v2.git
+<span class="k">cd</span> weeo-ride-v2
+
+<span class="c"># 2. Start Backend (FastAPI + Socket.IO)</span>
+<span class="k">cd</span> backend && pip install -r requirements.txt
+uvicorn main:app --host 0.0.0.0 --port 8000
+
+<span class="c"># 3. Start Frontend (React + Vite)</span>
+<span class="k">cd</span> ../frontend && npm install && npm run dev -- --host 0.0.0.0 --port 5173
+
+<span class="c"># 4. Build optimized local AI model (optional)</span>
+ollama pull qwen3:4b
+ollama create weeo-qwen3:4b -f backend/qwen_dataset/Modelfile.weeo-qwen-trained</pre>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <p><strong>WeeO RIDE V2</strong> — AI-Powered Women's Safety Ride-Hailing Platform • MIT License</p>
+      <p style="margin-top:8px;">
+        <a href="https://github.com/niravkum47-dot/weeo-ride-v2" style="color:var(--lime);font-weight:700;">GitHub</a> •
+        <a href="https://github.com/niravkum47-dot/weeo-ride-v2/blob/main/WeeO_RIDE_AI_Workshop_Presentation.pdf" style="color:var(--lime);font-weight:700;">Workshop PDF</a> •
+        <a href="https://github.com/niravkum47-dot/weeo-ride-v2/blob/main/WeeO_RIDE_Workshop_Speech.txt" style="color:var(--lime);font-weight:700;">Speech Script</a> •
+        <a href="https://github.com/niravkum47-dot/weeo-ride-v2/tree/main/dataset" style="color:var(--lime);font-weight:700;">Train/Val/Test Dataset</a>
+      </p>
+    </div>
+  </footer>
+
+  <script>
+    const CAM_MODES = {
+      normal: {
+        tag: "RAM-ONLY • LIVE PERSON BOXES",
+        count: "COUNT: 2 / 2",
+        countCls: "",
+        boxes: [
+          { lbl: "Driver • Sunita ✓", cls: "", init: "S", role: "Verified Driver" },
+          { lbl: "Passenger #1 ✓", cls: "", init: "P", role: "Booked Rider" },
+        ],
+        foot: "NORMAL: Driver & booked passenger matched in RAM. Zero continuous video recorded.",
+      },
+      grace: {
+        tag: "RAM-ONLY • 10s HEAD-TURN GRACE",
+        count: "VERIFYING: 7s",
+        countCls: "amber",
+        boxes: [
+          { lbl: "Verifying face… 7s", cls: "amber", init: "?", role: "Head Turned" },
+          { lbl: "Passenger #1 ✓", cls: "", init: "P", role: "Booked Rider" },
+        ],
+        foot: "GRACE PERIOD: Holds alert for 10s on head turns. Turns GREEN immediately if confirmed!",
+      },
+      poach: {
+        tag: "WOMEN-SHIELD 2-MIN CHECK",
+        count: "ALERT: 2 / 1",
+        countCls: "red",
+        boxes: [
+          { lbl: "Driver • Sunita", cls: "", init: "S", role: "Cancelled Cab" },
+          { lbl: "ALERT: Off-App #2!", cls: "red", init: "!", role: "Unauthorized" },
+        ],
+        foot: "CRITICAL OFF_APP_POACHING_ALERT: 2 people in CANCELLED cab → Admin & 112 notified!",
+      },
+      postride: {
+        tag: "POST-RIDE >100m WATCH",
+        count: "140m / 100m!",
+        countCls: "red",
+        boxes: [
+          { lbl: "Driver • Sunita", cls: "", init: "S", role: "Post Drop-Off" },
+          { lbl: "STILL IN CAR (>100m)", cls: "red", init: "!", role: "Moved 140m" },
+        ],
+        foot: "CRITICAL POST_RIDE_PASSENGER_STILL_IN_CAR: Car moved 140m past drop-off with passenger inside!",
+      },
+    };
+
+    function setCamMode(mode, btn) {
+      document.querySelectorAll('.cam-tab').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      const d = CAM_MODES[mode];
+      document.getElementById('camTag').textContent = d.tag;
+      const c = document.getElementById('camCount');
+      c.textContent = d.count;
+      c.className = 'cam-count ' + d.countCls;
+      document.getElementById('camBoxes').innerHTML = d.boxes.map(b => `
+        <div class="person-box ${b.cls}">
+          <span class="p-label">${b.lbl}</span>
+          <div class="avatar-ring">${b.init}</div>
+          <div style="font-size:0.84rem;font-weight:700;color:#e4e4e7;">${b.role}</div>
+        </div>
+      `).join('');
+      document.getElementById('camFoot').textContent = d.foot;
+    }
+
+    setCamMode('normal', document.querySelector('.cam-tab.active'));
+  </script>
+</body>
+</html>
