@@ -39,7 +39,6 @@ Designed with an **Uber × Ola** visual experience (**Black `#000000`**, **White
 > **Recent Upgrades (v2.1):**
 > - **Improved Driver Face Re-Enrollment:** CLAHE adaptive lighting normalization, thread-safe `_vision_lock`, stale-template replacement on re-enroll, calibrated real-webcam SFace thresholds (`0.42` mean / `0.34` min-frame / `1.08` L2), and a gentler 3-step `480 ms` burst cadence while keeping static-photo spoofs strictly blocked.
 > - **AI Chatbot Studio (`/chatbot`):** Persistent SQLite chat memory + strict JSON output schema for `weeo-qwen3:4b`.
-> - **Offline Interactive Deck:** [Terminators_Sahil_Kumar_Gautam.html](./Terminators_Sahil_Kumar_Gautam.html) (`Team TERMINATORS • Leader: Sahil Kumar Gautam`).
 
 > **Cloud-First + Offline-Resilient Demo Mode:** In production, the entire backend, database, AI pipeline, and live maps deploy on scalable cloud servers. For exhibitions, school AI workshops, and dead-signal zones, WeeO RIDE also runs 100% locally offline on a single laptop GPU (NVIDIA RTX 3050 6GB, strictly under **4.5 GB VRAM**).
 
