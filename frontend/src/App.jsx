@@ -5,6 +5,7 @@ import RiderApp from './pages/RiderApp';
 import DriverPartnerApp from './pages/DriverPartnerApp';
 import AdminCommandCenter from './pages/AdminCommandCenter';
 import GuardianTrackPage from './pages/GuardianTrackPage';
+import ChatbotTestPage from './pages/ChatbotTestPage';
 
 export default function App() {
   return (
@@ -18,6 +19,8 @@ export default function App() {
           <Route path="/rider" element={<DriverPartnerApp />} />
           {/* Shareable Live Guardian Tracking URL */}
           <Route path="/track/:rideId" element={<GuardianTrackPage />} />
+          {/* Dedicated AI Chatbot Test Playground */}
+          <Route path="/chatbot" element={<ChatbotTestPage />} />
           {/* Separate Admin Command Center (Direct URL /admin only — no buttons in Consumer or Rider apps) */}
           <Route path="/admin" element={<AdminCommandCenter />} />
           <Route path="*" element={<Navigate to="/" replace />} />

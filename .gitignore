@@ -33,3 +33,10 @@ backend/ai_models/
 Thumbs.db
 .vscode/
 .idea/
+
+# Large Media & Local Scratch Exports
+*.mp4
+*.mov
+*.avi
+ppy.html
+*_static_backup.pptx

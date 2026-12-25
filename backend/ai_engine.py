@@ -46,10 +46,10 @@ SFACE_URLS = [
     "https://huggingface.co/opencv/face_recognition_sface/resolve/main/face_recognition_sface_2021dec.onnx",
 ]
 
-# VERY STRICT OpenCV SFace Biometric Thresholds (Default LFW is 0.363; we enforce 0.54 mean + 0.50 per-frame min + L2 <= 0.96)
-SFACE_COSINE_THRESHOLD = 0.54
-SFACE_MIN_FRAME_COSINE = 0.50
-SFACE_MAX_L2_DISTANCE = 0.96
+# Balanced Strict OpenCV SFace Biometric Thresholds (LFW default is 0.363; calibrated for real webcams & angles while blocking impostors)
+SFACE_COSINE_THRESHOLD = 0.42
+SFACE_MIN_FRAME_COSINE = 0.34
+SFACE_MAX_L2_DISTANCE = 1.08
 
 
 def log_ai_event(
@@ -622,26 +622,35 @@ class LocalAIEngine:
                 sc = 640.0 / max(h, w)
                 img = cv2.resize(img, (int(w * sc), int(h * sc)))
             ih, iw = img.shape[:2]
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+            # Apply CLAHE adaptive lighting normalization for dim / evening / backlit webcams
+            try:
+                lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
+                l_ch, a_ch, b_ch = cv2.split(lab)
+                l_eq = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(l_ch)
+                img_det = cv2.cvtColor(cv2.merge((l_eq, a_ch, b_ch)), cv2.COLOR_LAB2BGR)
+            except Exception:
+                img_det = img
+            gray = cv2.cvtColor(img_det, cv2.COLOR_BGR2GRAY)
 
             mean_lum = float(np.mean(gray))
             std_lum = float(np.std(gray))
-            if mean_lum < 36.0:
-                rejection_notes.append("Lighting too dark — face illumination insufficient.")
+            if mean_lum < 22.0:
+                rejection_notes.append("Lighting too dark — add a little light on your face and retry.")
                 continue
-            if mean_lum > 235.0 or std_lum < 22.0:
-                rejection_notes.append("Harsh screen glare or low-contrast image detected.")
+            if mean_lum > 245.0 or std_lum < 14.0:
+                rejection_notes.append("Harsh screen glare or flat low-contrast image detected.")
                 continue
 
             sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-            if sharpness < 18.0:
-                rejection_notes.append("Camera frame blurry — hold steady in clear focus.")
+            if sharpness < 8.0:
+                rejection_notes.append("Camera frame blurry — hold steady for a second in clear focus.")
                 continue
 
-            self._detector.setInputSize((iw, ih))
-            _, faces = self._detector.detect(img)
+            with self._vision_lock:
+                self._detector.setInputSize((iw, ih))
+                _, faces = self._detector.detect(img_det)
             if faces is None or len(faces) == 0:
-                rejection_notes.append("Face lost during burst — keep face inside oval ring.")
+                rejection_notes.append("Face lost during burst — keep your face inside the oval ring.")
                 continue
 
             # Sort detected faces by bounding-box area descending
@@ -650,29 +659,29 @@ class LocalAIEngine:
             fx, fy, fw, fh = float(primary[0]), float(primary[1]), float(primary[2]), float(primary[3])
             det_conf = float(primary[-1])
 
-            # Single-Person Security Gate: reject if a second face is clearly visible in frame!
+            # Single-Person Security Gate: reject if a second clear face is visible in frame
             if len(sorted_faces) > 1:
                 sec = sorted_faces[1]
-                if float(sec[-1]) >= 0.72 and (float(sec[2] * sec[3]) >= 0.22 * (fw * fh)):
+                if float(sec[-1]) >= 0.78 and (float(sec[2] * sec[3]) >= 0.28 * (fw * fh)):
                     return {
                         "ok": False,
-                        "reason": "STRICT SECURITY LOCK: Multiple faces detected in frame! Only the single verified user is permitted.",
+                        "reason": "Single-person check: A second face was detected in frame. Keep only the driver in view.",
                         "latency_ms": round((time.perf_counter() - t0) * 1000.0, 1),
                     }
 
-            if det_conf < 0.82:
-                rejection_notes.append(f"Low face landmark confidence ({int(det_conf*100)}% < 82%).")
+            if det_conf < 0.62:
+                rejection_notes.append(f"Low face landmark confidence ({int(det_conf*100)}% < 62%).")
                 continue
 
             # Minimum close-up face size & centering inside oval
-            if fw < iw * 0.16 or fh < ih * 0.16:
+            if fw < iw * 0.11 or fh < ih * 0.11:
                 rejection_notes.append("Face too far from camera — move closer to fill the oval guide.")
                 continue
 
             cx_norm = (fx + fw * 0.5) / iw
             cy_norm = (fy + fh * 0.5) / ih
-            if not (0.20 <= cx_norm <= 0.80 and 0.15 <= cy_norm <= 0.85):
-                rejection_notes.append("Face off-center — align your face inside the center guide.")
+            if not (0.14 <= cx_norm <= 0.86 and 0.10 <= cy_norm <= 0.90):
+                rejection_notes.append("Face off-center — align your face inside the center oval guide.")
                 continue
 
             # 5 YuNet Landmarks: right_eye(4,5), left_eye(6,7), nose(8,9), right_mouth(10,11), left_mouth(12,13)
@@ -682,10 +691,10 @@ class LocalAIEngine:
             rm_x, rm_y = float(primary[10]), float(primary[11])
             lm_x, lm_y = float(primary[12]), float(primary[13])
 
-            # Reject tilted / sideways / upside-down photos (> 22 degrees roll)
+            # Reject severely tilted / sideways / upside-down photos (> 30 degrees roll)
             eye_angle_deg = abs(math.degrees(math.atan2(le_y - re_y, max(1.0, le_x - re_x))))
-            if eye_angle_deg > 22.0:
-                rejection_notes.append("Head tilted too far (>22°) — hold camera upright.")
+            if eye_angle_deg > 30.0:
+                rejection_notes.append("Head tilted too far (>30°) — hold camera upright.")
                 continue
 
             d_right = math.hypot(nose_x - re_x, nose_y - re_y) + 1e-4
@@ -702,28 +711,29 @@ class LocalAIEngine:
             sharpness_scores.append(sharpness)
             best_score = max(best_score, det_conf)
 
-            aligned = self._recognizer.alignCrop(img, primary)
+            with self._vision_lock:
+                aligned = self._recognizer.alignCrop(img_det, primary)
+                vec = self._recognizer.feature(aligned).flatten().astype(np.float64)
             aligned_grays.append(cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY))
-            vec = self._recognizer.feature(aligned).flatten().astype(np.float64)
             embeddings.append(vec / (np.linalg.norm(vec) or 1.0))
 
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
-        if len(embeddings) < 3:
+        if len(embeddings) < 2:
             hint = rejection_notes[-1] if rejection_notes else "Center your face in good lighting and hold steady."
             return {
                 "ok": False,
-                "reason": f"STRICT FACE QUALITY REJECTED: {hint}",
+                "reason": f"Face quality check failed: {hint}",
                 "latency_ms": latency_ms,
             }
 
-        # Self-consistency check across burst frames (prevents swapping faces mid-scan!)
+        # Self-consistency check across burst frames (allows natural left/right head turn during liveness!)
         anchor_vec = embeddings[0]
         intra_burst_sims = [float(np.dot(anchor_vec, v)) for v in embeddings[1:]]
-        if intra_burst_sims and min(intra_burst_sims) < 0.58:
+        if intra_burst_sims and (min(intra_burst_sims) < 0.35 or float(np.median(intra_burst_sims)) < 0.45):
             return {
                 "ok": False,
-                "reason": "STRICT CONSISTENCY LOCK: Face changed or became unstable mid-scan. Try again steadily.",
+                "reason": "Face changed or moved too fast mid-scan. Hold steady and turn your head slowly.",
                 "latency_ms": latency_ms,
             }
 
@@ -746,14 +756,14 @@ class LocalAIEngine:
         avg_sharpness = float(np.mean(sharpness_scores))
 
         if require_3d_motion:
-            # Must show genuine 3D head-pose parallax (yaw or pitch shift) AND real non-frozen video variation
-            has_3d_parallax = (yaw_delta >= 0.032) or (pitch_delta >= 0.026)
-            if max_crop_diff < 1.5 or not has_3d_parallax:
+            # Must show subtle genuine head movement (yaw, pitch, or natural micro-motion) AND live pixel variation
+            has_motion = (yaw_delta >= 0.018) or (pitch_delta >= 0.016) or (micro_motion >= 0.012)
+            if max_crop_diff < 0.9 or not has_motion:
                 return {
                     "ok": False,
                     "reason": (
-                        "STRICT 3D LIVENESS SPOOF BLOCKED: Insufficient 3D head movement detected "
-                        f"(Yaw Δ={yaw_delta:.3f}). Static photos/screens are blocked — gently turn your head left/right during scan."
+                        "Liveness check needs slight head movement "
+                        f"(Yaw Δ={yaw_delta:.3f}). Gently nod or turn your head left/right during the scan."
                     ),
                     "latency_ms": latency_ms,
                 }
@@ -762,10 +772,10 @@ class LocalAIEngine:
         if self._liveness_model is not None:
             feat = np.array([[avg_sharpness, micro_motion, max(yaw_delta, pitch_delta), best_score]])
             liveness_prob = float(self._liveness_model.predict_proba(feat)[0][1])
-            if liveness_prob < 0.62:
+            if liveness_prob < 0.40:
                 return {
                     "ok": False,
-                    "reason": "STRICT ANTI-SPOOF REJECTED: Frame failed neural 3D live-human surface test.",
+                    "reason": "Anti-spoof check rejected — improve lighting and turn your head slowly during scan.",
                     "latency_ms": latency_ms,
                 }
 

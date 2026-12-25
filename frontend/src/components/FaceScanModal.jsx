@@ -123,17 +123,17 @@ export default function FaceScanModal({
 
     for (let i = 0; i < totalFrames; i += 1) {
       if (i < 2) {
-        setScanPhaseText('Step 1/2: Look straight at camera...');
+        setScanPhaseText('Step 1/3: Hold steady & look straight...');
       } else if (i < 4) {
-        setScanPhaseText('Step 2/2: Turn head slightly LEFT...');
+        setScanPhaseText('Step 2/3: Turn head gently LEFT...');
       } else {
-        setScanPhaseText('Step 2/2: Turn head slightly RIGHT...');
+        setScanPhaseText('Step 3/3: Turn head gently RIGHT...');
       }
       setScanProgress(Math.round(((i + 1) / totalFrames) * 100));
       ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-      frames.push(canvas.toDataURL('image/jpeg', 0.85));
+      frames.push(canvas.toDataURL('image/jpeg', 0.88));
       if (i < totalFrames - 1) {
-        await new Promise((r) => setTimeout(r, 270));
+        await new Promise((r) => setTimeout(r, 480));
       }
     }
     return frames;
@@ -216,7 +216,7 @@ export default function FaceScanModal({
             title: isRiderPhone
               ? `Driver Verified on Your Phone (${res.confidence_pct}%) — ${res.matched_name}`
               : `${res.confidence_pct}% Strict 1:1 Match — ${res.matched_name}`,
-            subtitle: `Cosine ${res.raw_cosine} (≥0.54 required) • L2 ${res.l2_distance} • 3D Liveness ${res.liveness_score}% (${res.latency_ms} ms)`,
+            subtitle: `Cosine ${res.raw_cosine} (≥0.42 required) • L2 ${res.l2_distance} • 3D Liveness ${res.liveness_score}% (${res.latency_ms} ms)`,
             raw: res,
           });
           if (onSuccess) onSuccess(res);
@@ -361,8 +361,8 @@ export default function FaceScanModal({
 
         {/* Strict Rules Hint */}
         <div className="mt-2.5 rounded-xl bg-[#FAF7F2] px-3 py-2 text-[11px] text-slate-600 flex items-center justify-between">
-          <span>• Blocks static photos/screens</span>
-          <span>• Cosine ≥ 0.54 (1:1 Match)</span>
+          <span>• Anti-spoof motion check</span>
+          <span>• Cosine ≥ 0.42 (1:1 Match)</span>
           <span>• Single face only</span>
         </div>
 

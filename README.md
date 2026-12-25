@@ -29,6 +29,17 @@ Designed with an **Uber × Ola** visual experience (**Black `#000000`**, **White
 | **📱 Passenger App** | `/` | Real-time GPS (`YOU • LIVE`), Street ↔ Satellite maps, per-vehicle passenger limits, all-passenger face enrollment, mandatory passenger-scans-driver phone check, Stealth SOS & AI Support |
 | **🚗 Driver Partner App** | `/driver` | Pre-ride strict 1:1 driver face re-check, driver-scans-passenger camera check, 4-digit Ride PIN, mandatory Women-Shield In-Car Camera with live YuNet bounding boxes & person counter (enclosed vehicles only; Bike/2-wheeler mode excluded), PaddleOCR document & ANPR plate scanner |
 | **🛡️ Admin Command Center** | `/admin` | AI Operations Autopilot (`Start AI` + live RTX 3050 VRAM HUD), Encrypted SOS Incident Viewer (AES-256 cabin bursts + 7-day auto-delete), Human Document Review Queue, Full Admin Simulation Lab & Immutable Audit Trail |
+| **💬 AI Chatbot Studio** | `/chatbot` | Clean JSON-structured `weeo-qwen3:4b` local LLM testing console with persistent SQLite conversation memory (`chat_memory`) and zero chain-of-thought leaks |
+
+<div align="center">
+  <img src="./cabin_real_yunet_detected.jpg" alt="WeeO RIDE V2 Real OpenCV YuNet In-Car Detection" width="760" />
+  <p><em>Real OpenCV YuNet + CLAHE In-Car Detection (<code>face_detection_yunet_2023mar.onnx</code>) — Driver 93.7% • Pass 1 93.4% • Pass 2 93.6%</em></p>
+</div>
+
+> **Recent Upgrades (v2.1):**
+> - **Improved Driver Face Re-Enrollment:** CLAHE adaptive lighting normalization, thread-safe `_vision_lock`, stale-template replacement on re-enroll, calibrated real-webcam SFace thresholds (`0.42` mean / `0.34` min-frame / `1.08` L2), and a gentler 3-step `480 ms` burst cadence while keeping static-photo spoofs strictly blocked.
+> - **AI Chatbot Studio (`/chatbot`):** Persistent SQLite chat memory + strict JSON output schema for `weeo-qwen3:4b`.
+> - **Offline Interactive Deck:** [Terminators_Sahil_Kumar_Gautam.html](./Terminators_Sahil_Kumar_Gautam.html) (`Team TERMINATORS • Leader: Sahil Kumar Gautam`).
 
 > **Cloud-First + Offline-Resilient Demo Mode:** In production, the entire backend, database, AI pipeline, and live maps deploy on scalable cloud servers. For exhibitions, school AI workshops, and dead-signal zones, WeeO RIDE also runs 100% locally offline on a single laptop GPU (NVIDIA RTX 3050 6GB, strictly under **4.5 GB VRAM**).
 

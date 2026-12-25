@@ -1590,6 +1590,12 @@ async def api_face_register(req: FaceRegisterRequest):
     enc_vec = encrypt_payload(extraction["embedding"])
 
     with db_cursor() as cur:
+        # Cleanly replace any stale old driver template when re-enrolling this chauffeur
+        if req.role == "driver" and req.linked_driver_id:
+            cur.execute(
+                "DELETE FROM face_profiles WHERE role = 'driver' AND linked_driver_id = ?;",
+                (req.linked_driver_id,),
+            )
         cur.execute(
             """
             INSERT INTO face_profiles (
@@ -2312,6 +2318,210 @@ async def api_ai_retrain():
     await broadcast_event("ai:status", status)
     await broadcast_event("ai:logs_refresh", {"logs": get_recent_ai_logs(35)})
     return {"ok": True, "training_report": report, "ai_status": status}
+
+
+@fastapi_app.get("/api/chatbot/models")
+async def api_chatbot_models():
+    """Lists locally installed Ollama models for the /chatbot test playground."""
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            r = await client.get("http://127.0.0.1:11434/api/tags")
+            if r.status_code == 200:
+                models = [m.get("name") for m in (r.json().get("models") or []) if m.get("name")]
+                return {"online": True, "models": models}
+    except Exception:
+        pass
+    return {"online": False, "models": ["weeo-qwen3:4b", "qwen3:4b"]}
+
+
+def _ensure_chat_memory_table() -> None:
+    with db_cursor() as cur:
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chat_memory (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                model TEXT,
+                latency_ms REAL,
+                valid_json INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+
+
+@fastapi_app.get("/api/chatbot/history")
+async def api_chatbot_history(session_id: str = "default"):
+    """Loads persisted chat memory for the given session_id."""
+    _ensure_chat_memory_table()
+    sid = (session_id or "default").strip()[:80]
+    with db_cursor() as cur:
+        cur.execute(
+            "SELECT id, role, content, model, latency_ms, valid_json, created_at FROM chat_memory WHERE session_id = ? ORDER BY id ASC LIMIT 100;",
+            (sid,),
+        )
+        rows = rows_to_list(cur.fetchall())
+    for r in rows:
+        r["valid_json"] = bool(r.get("valid_json"))
+    return {"ok": True, "session_id": sid, "messages": rows}
+
+
+@fastapi_app.delete("/api/chatbot/history")
+async def api_chatbot_clear_history(session_id: str = "default"):
+    """Clears persisted chat memory for the given session_id."""
+    _ensure_chat_memory_table()
+    sid = (session_id or "default").strip()[:80]
+    with db_cursor() as cur:
+        cur.execute("DELETE FROM chat_memory WHERE session_id = ?;", (sid,))
+    return {"ok": True, "session_id": sid}
+
+
+@fastapi_app.post("/api/chatbot/test")
+async def api_chatbot_test(req: Dict[str, Any]):
+    """
+    Dedicated interactive chatbot test endpoint wired straight to local Ollama (weeo-qwen3:4b).
+    Supports persistent SQLite chat memory (session_id), JSON mode, latency measurement, and fallback.
+    """
+    import time as _t
+
+    _ensure_chat_memory_table()
+    model = str(req.get("model") or "weeo-qwen3:4b").strip()
+    json_mode = bool(req.get("json_mode", False))
+    session_id = str(req.get("session_id") or "default").strip()[:80]
+    user_msg = str(req.get("message") or "").strip()
+    incoming_msgs = req.get("messages") or []
+
+    if not user_msg and incoming_msgs:
+        user_msg = str(incoming_msgs[-1].get("content") or "").strip()
+    if not user_msg:
+        raise HTTPException(status_code=400, detail="message or messages is required.")
+
+    # Load prior persistent turns from SQLite (up to 24 messages of memory)
+    with db_cursor() as cur:
+        cur.execute(
+            "SELECT role, content FROM chat_memory WHERE session_id = ? ORDER BY id DESC LIMIT 24;",
+            (session_id,),
+        )
+        db_hist = list(reversed(rows_to_list(cur.fetchall())))
+
+    messages = db_hist + [{"role": "user", "content": user_msg}]
+
+    payload: Dict[str, Any] = {
+        "model": model,
+        "messages": messages[-24:],
+        "stream": False,
+        "think": False,
+        "options": {"temperature": 0.1 if json_mode else 0.25, "num_predict": 320},
+    }
+    if json_mode:
+        payload["format"] = "json"
+    if not json_mode:
+        # Enforce clean direct output (prevents Qwen3 chain-of-thought leakage & never asks for rider PIN)
+        safety_guard = {
+            "role": "system",
+            "content": (
+                "Output ONLY the final helpful answer inside JSON {\"answer\":\"...\"}. "
+                "Use the conversation memory to remember facts the user told you (like their name, city, ride, or preference). "
+                "Be concise and warm. NEVER ask a rider to share their Ride PIN or OTP. "
+                "If someone asks a rider to cancel off-app ('ride cancel karne bol rahe hain'), warn them NOT to cancel, "
+                "explain the 2-minute Women-Shield anti-poaching camera guard, and remind them of Stealth SOS (3 taps on ETA shield) or 112."
+            ),
+        }
+        payload["messages"] = [safety_guard] + messages[-24:]
+        payload["format"] = {
+            "type": "object",
+            "properties": {"answer": {"type": "string"}},
+            "required": ["answer"],
+        }
+        payload["options"]["num_predict"] = 220
+
+    import re as _re
+
+    t0 = _t.perf_counter()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            resp = await client.post("http://127.0.0.1:11434/api/chat", json=payload)
+            dt_ms = round((_t.perf_counter() - t0) * 1000.0, 1)
+            if resp.status_code == 200:
+                data = resp.json()
+                raw_reply = ((data.get("message") or {}).get("content") or "").strip()
+                # Strip any <think>...</think> tags if emitted
+                raw_reply = _re.sub(r"<think>.*?</think>", "", raw_reply, flags=_re.S).strip()
+
+                if json_mode:
+                    reply = raw_reply
+                    valid_json = False
+                    if reply:
+                        try:
+                            json.loads(reply)
+                            valid_json = True
+                        except Exception:
+                            valid_json = False
+                else:
+                    # Extract clean plain-text answer from structured wrapper
+                    reply = raw_reply
+                    try:
+                        parsed = json.loads(raw_reply)
+                        if isinstance(parsed, dict) and isinstance(parsed.get("answer"), str):
+                            reply = parsed["answer"].strip()
+                    except Exception:
+                        pass
+                    # Strip stray markdown asterisks/backticks for crisp chat bubble display
+                    reply = _re.sub(r"\*\*(.*?)\*\*", r"\1", reply)
+                    reply = reply.replace("`", "").strip()
+                    valid_json = False
+
+                final_reply = reply or "How can I help you with WeeO RIDE V2?"
+                with db_cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO chat_memory (session_id, role, content, model, latency_ms, valid_json, created_at) VALUES (?, 'user', ?, ?, NULL, 0, ?);",
+                        (session_id, user_msg, model, now_str),
+                    )
+                    cur.execute(
+                        "INSERT INTO chat_memory (session_id, role, content, model, latency_ms, valid_json, created_at) VALUES (?, 'assistant', ?, ?, ?, ?, ?);",
+                        (session_id, final_reply, model, dt_ms, 1 if valid_json else 0, now_str),
+                    )
+
+                return {
+                    "ok": True,
+                    "reply": final_reply,
+                    "model": model,
+                    "source": "ollama_local",
+                    "latency_ms": dt_ms,
+                    "valid_json": valid_json,
+                    "memory_turns": len(messages) + 1,
+                }
+    except Exception:
+        pass
+
+    # Fallback to built-in rule/ML safety assistant if Ollama is offline
+    last_text = user_msg
+    settings = get_settings_dict()
+    secret_phrase = settings.get("stealth_code_phrase", "can we stop at the medical store")
+    fb = await ai_engine.analyze_message_or_voice(text=last_text, secret_code_phrase=secret_phrase)
+    fb_reply = fb.get("reply") or "Local Ollama is offline. Rule-based safety fallback active."
+    fb_ms = round((_t.perf_counter() - t0) * 1000.0, 1)
+    with db_cursor() as cur:
+        cur.execute(
+            "INSERT INTO chat_memory (session_id, role, content, model, latency_ms, valid_json, created_at) VALUES (?, 'user', ?, 'rule-fallback', NULL, 0, ?);",
+            (session_id, user_msg, now_str),
+        )
+        cur.execute(
+            "INSERT INTO chat_memory (session_id, role, content, model, latency_ms, valid_json, created_at) VALUES (?, 'assistant', ?, 'rule-fallback', ?, 0, ?);",
+            (session_id, fb_reply, fb_ms, now_str),
+        )
+    return {
+        "ok": True,
+        "reply": fb_reply,
+        "model": "rule-fallback",
+        "source": "fallback",
+        "latency_ms": fb_ms,
+        "valid_json": False,
+        "memory_turns": len(messages) + 1,
+    }
 
 
 @fastapi_app.post("/api/ai/chat")
